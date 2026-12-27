@@ -26,7 +26,7 @@ export class Marks {
   /** Notes that link to the PDF; an open one may do so before Obsidian has noticed. */
   private linking(pdf: TFile): TFile[] {
     const links = this.app.metadataCache.resolvedLinks, out = new Set<TFile>();
-    for (const p in links) if (links[p][pdf.path]) { const f = this.app.vault.getAbstractFileByPath(p) as TFile | null; if (f?.extension === 'md') out.add(f); }
+    for (const p in links) if (links[p][pdf.path]) { const f = this.app.vault.getFileByPath(p); if (f?.extension === 'md') out.add(f); }
     for (const l of this.app.workspace.getLeavesOfType('markdown')) { const f = (l.view as { file?: TFile }).file; if (f) out.add(f); }
     return [...out].sort((a, b) => (a.path < b.path ? -1 : 1));
   }

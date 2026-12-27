@@ -16,7 +16,7 @@ export class Bibliography {
     for (const f of [...this.app.vault.getMarkdownFiles()].sort((a, b) => (a.path < b.path ? -1 : 1))) {
       const p = this.library.holds(f.path) ? this.app.metadataCache.getFileCache(f)?.frontmatter : null, c = p && keyed(p);
       if (!c) continue;
-      if (!p!.id) later.push({ ...c, obsidianPath: f.path }); else if (!by.has(c.id!)) by.set(c.id!, { ...c, obsidianPath: f.path });
+      if (!p.id) later.push({ ...c, obsidianPath: f.path }); else if (!by.has(c.id!)) by.set(c.id!, { ...c, obsidianPath: f.path });
     }
     // A key you have written comes before one that is only worked out.
     for (const c of later) { let id = c.id as string; for (let i = 1; by.has(id); i++) id = `${c.id as string}${String.fromCharCode(97 + i)}`; by.set(id, { ...c, id }); }

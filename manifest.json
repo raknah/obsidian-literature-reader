@@ -1,7 +1,7 @@
 {
   "id": "literature-reader",
   "name": "Literature Reader",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "minAppVersion": "1.16.0",
   "description": "Papers and books beside your notes: read PDFs, mark them in colour, and keep every reference in the note itself.",
   "author": "Aswinshankar Sivalingam",

@@ -48,7 +48,7 @@ export class Pairs {
     for (const p of [me?.pdf, ...(me?.links ?? [])]) { const f = p && /\.pdf$/i.test(p) ? this.file(p) : null; if (f && this.noteOf(f, refs) === note) return f; }
     return null;
   }
-  private file(path: string): TFile | null { return this.app.vault.getAbstractFileByPath(path) as TFile | null; }
+  private file(path: string): TFile | null { return this.app.vault.getFileByPath(path); }
 
   /** Tabs that show a file, loaded or not. */
   showing(type: string, file: TFile): WorkspaceLeaf[] { return this.app.workspace.getLeavesOfType(type).filter((l) => l.getViewState().state?.file === file.path); }
@@ -80,11 +80,11 @@ export class Pairs {
       // You came from another note: it stays, and nothing else opens.
       if (!own && same && last.from && last.from === file) return null;
       // The tab of the last pair, if it still shows that note; whatever you put there yourself stays, and this gets a tab beside it.
-      return !own && same && !last.from ? last.leaf : ws.createLeafInParent(last.leaf.parent as Any, -1);
+      return !own && same && !last.from ? last.leaf : ws.createLeafInParent(last.leaf.parent, -1);
     }
     // Another PDF in the same pane has its note beside it already: no third pane.
     const near = ws.getLeavesOfType(VIEW).filter((l) => l !== pdf && l.parent === pdf.parent).map((l) => this.beside.get(l)?.leaf).find((l) => l && l.parent !== pdf.parent && notes.includes(l));
-    return near ? ws.createLeafInParent(near.parent as Any, -1) : this.split(pdf, this.side() === 'left', false);
+    return near ? ws.createLeafInParent(near.parent, -1) : this.split(pdf, this.side() === 'left', false);
   }
 
   /** A new pane beside another, the PDF the wider of the two. */
@@ -113,7 +113,7 @@ export class Pairs {
   /** Where the PDFs are; else the empty tab you are in, or a new one. */
   private tab(): WorkspaceLeaf {
     const ws = this.app.workspace, now = ws.getMostRecentLeaf(), other = ws.getLeavesOfType(VIEW).find((l) => l.getRoot() === ws.rootSplit);
-    if (other) return ws.createLeafInParent(other.parent as Any, -1);
+    if (other) return ws.createLeafInParent(other.parent, -1);
     return now?.getViewState().type === 'empty' ? now : ws.getLeaf('tab');
   }
 

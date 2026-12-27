@@ -62,7 +62,7 @@ export class Foot {
     const { resolvedLinks, unresolvedLinks } = this.app.metadataCache, out = new Set<string>();
     for (const p in resolvedLinks) if (resolvedLinks[p][note.path]) out.add(p);
     if (also.length) for (const p in unresolvedLinks) if (also.some((a) => unresolvedLinks[p][a])) out.add(p);
-    return [...out].sort().map((p) => this.app.vault.getAbstractFileByPath(p) as TFile | null).filter((f): f is TFile => f?.extension === 'md');
+    return [...out].sort().map((p) => this.app.vault.getFileByPath(p)).filter((f): f is TFile => f?.extension === 'md');
   }
   private title(note: TFile | null | undefined, or: string): string {
     const p = note && this.app.metadataCache.getFileCache(note)?.frontmatter;

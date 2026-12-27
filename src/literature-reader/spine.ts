@@ -126,8 +126,8 @@ export class Spine {
       else if (at >= 0 && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); all[(at + (e.key === 'ArrowDown' ? 1 : -1) + all.length) % all.length].focus(); }
     });
     if (!doc.outline.length && !back) t.style.top = `${Math.min(Math.max(12, parseFloat(this.num.style.top) - 50), Math.max(12, this.el.clientHeight - 184))}px`;
-    (here as HTMLElement | null)?.scrollIntoView({ block: 'center' });
-    if (here) (here as HTMLElement).focus({ preventScroll: true }); else wanted.focus();
+    here?.scrollIntoView({ block: 'center' });
+    if (here) (here).focus({ preventScroll: true }); else wanted.focus();
   }
 
   private entry(into: HTMLElement, title: string, page: string, run: () => void): HTMLElement {

@@ -186,7 +186,7 @@ export function openPen(o: PenOptions): Pen {
     });
 
     const grow = (): void => {
-      words.style.height = ''; words.addClass('pdfr-auto');
+      words.style.removeProperty('height'); words.addClass('pdfr-auto');
       const one = parseFloat(el.ownerDocument.defaultView?.getComputedStyle?.(words).lineHeight ?? '') || 20;
       if (words.scrollHeight) { const h = Math.min(words.scrollHeight, one * LINES + 20) + words.offsetHeight - words.clientHeight; words.removeClass('pdfr-auto'); words.style.height = `${h}px`; }
       place();

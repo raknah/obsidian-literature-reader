@@ -3,7 +3,7 @@
  * page numbers, and marks that are not in a note yet; the highlights are read from your notes.
  */
 import type { Extension } from '@codemirror/state';
-import { debounce, getLinkpath, normalizePath, Notice, Platform, Plugin, type MarkdownView, type TFile, type WorkspaceLeaf } from 'obsidian';
+import { debounce, getLinkpath, normalizePath, Notice, Platform, Plugin, type MarkdownView, type TAbstractFile, type TFile, type WorkspaceLeaf } from 'obsidian';
 import { addConcept, paragraphs, recolour, removeCallout, removeConcept, requote, type Capture, type Found } from '../core/pdf-callout.ts';
 import { colourCss, colourOf, inUse, keptCss } from '../core/pdf-colors.ts';
 import { SharedFile } from '../core/settings-merge.ts';
@@ -223,7 +223,7 @@ export default class LiteratureReaderPlugin extends Plugin {
     this.scans = new Scans(this.app, () => this.prefs().read);
     this.pairs.chosen = this.data.notes ??= {};
     this.adding.save = () => this.save();
-    this.registerEvent(this.app.vault.on('rename', (f, old) => this.moved(f as TFile, old)));
+    this.registerEvent(this.app.vault.on('rename', (f, old) => this.moved(f, old)));
     this.registerEvent(this.app.metadataCache.on('changed', () => { void this.adding.noticed(); }));
     const cite = debounce((): void => { void this.bibliography.update(); }, 3000, true), mine = (f: { path: string }): void => { if (this.library.holds(f.path)) cite(); };
     this.registerEvent(this.app.metadataCache.on('changed', mine));
@@ -243,7 +243,7 @@ export default class LiteratureReaderPlugin extends Plugin {
   private file = new SharedFile(() => this.loadData(), (d) => this.saveData(d));
   /** Obsidian: data.json came from another device. Open tabs hold parts of `data`, so those are changed, not replaced. */
   async onExternalSettingsChange(): Promise<void> {
-    await this.file.changed(this.data, (next) => this.take(next as Saved));
+    await this.file.changed(this.data, (next) => this.take(next));
     this.paint(); this.bottom(); this.look();
   }
   private take(next: Saved): void {
@@ -262,7 +262,7 @@ export default class LiteratureReaderPlugin extends Plugin {
   }
   private save(): void { this.file.save(this.data).catch((e) => { console.error('Literature Reader', e); }); }
   /** What is kept by path goes with the file. */
-  private moved(f: TFile, old: string): void {
+  private moved(f: TAbstractFile, old: string): void {
     const by = this.data.notes!;
     for (const w of this.data.waiting ?? []) {
       if (w.pdf === old) w.pdf = f.path;
@@ -275,9 +275,10 @@ export default class LiteratureReaderPlugin extends Plugin {
     if (this.data.left?.[old]) { this.data.left[f.path] = this.data.left[old]; delete this.data.left[old]; }
     if (this.data.folded) this.data.folded = this.data.folded.map((p) => (p === old ? f.path : p));
     this.save();
-    if (f.extension !== 'pdf') return;
-    this.adding.renamed(f);
-    this.scans.moved(f, old).catch((e) => { console.error('Literature Reader', e); });
+    const pdf = this.app.vault.getFileByPath(f.path);
+    if (pdf?.extension !== 'pdf') return;
+    this.adding.renamed(pdf);
+    this.scans.moved(pdf, old).catch((e) => { console.error('Literature Reader', e); });
   }
   whichView(leaf: WorkspaceLeaf): WhichView { return new WhichView(leaf, this.adding); }
   /** The PDF you are in, or the open one of the note you are in. */
@@ -590,7 +591,7 @@ export default class LiteratureReaderPlugin extends Plugin {
       }),
       // After what you have kept and written before it.
       ...(this.words.details ? { onDetails: (at?: string) => this.queue(pdf, async () => { const note = at ?? path; if (note) this.words?.details?.(note); }) } : {}),
-      onOpen: (at) => { const note = this.app.vault.getAbstractFileByPath(at) as TFile | null; if (note) void this.pairs.show(v.leaf, note); },
+      onOpen: (at) => { const note = this.app.vault.getFileByPath(at); if (note) void this.pairs.show(v.leaf, note); },
     };
   }
 
@@ -625,7 +626,7 @@ export default class LiteratureReaderPlugin extends Plugin {
   /** Marks that did not reach their note, from before a restart too; of one PDF, or of all. */
   resume(only?: TFile): void {
     for (const w of this.data.waiting ?? []) {
-      const pdf = this.app.vault.getAbstractFileByPath(w.pdf) as TFile | null;
+      const pdf = this.app.vault.getFileByPath(w.pdf);
       if (!pdf || this.going.has(w) || (only && pdf !== only)) continue;
       this.going.add(w);
       this.queue(pdf, () => this.deliver(pdf, w, () => this.reread(pdf, w)));
@@ -657,7 +658,7 @@ export default class LiteratureReaderPlugin extends Plugin {
     return said;
   }
   /** The note your words are for, if it is still there. */
-  private into(w: Waiting): TFile | null { return w.into ? this.app.vault.getAbstractFileByPath(w.into) as TFile | null : null; }
+  private into(w: Waiting): TFile | null { return w.into ? this.app.vault.getFileByPath(w.into) : null; }
   /** Null: it is not in a note. If it went to the clipboard it is done with. */
   private async highlight(pdf: TFile, w: Waiting, source: () => Promise<Source>): Promise<{ note: TFile; w: Written } | null> {
     const { picked, color } = w, parts = partsOf(picked);
@@ -686,7 +687,7 @@ export default class LiteratureReaderPlugin extends Plugin {
   }
   /** What follows once the highlight is there: your words, with a copy of the passage above them if you asked for it, into the note you are writing; else your words into the index. */
   private async saying(pdf: TFile, w: Waiting, { note, link, label }: NonNullable<Waiting['written']>, live: boolean): Promise<Said | null> {
-    const home = this.app.vault.getAbstractFileByPath(note) as TFile | null, to = this.into(w), other = to && to !== home ? to : null, at = other ?? home;
+    const home = this.app.vault.getFileByPath(note), to = this.into(w), other = to && to !== home ? to : null, at = other ?? home;
     const c: Capture | null = other && w.copy ? { ...w.copy, color: w.color, concepts: w.copy.concepts ?? [] } : null, text = c ? this.writer.both(other!, pdf, c, w.words) : w.words ? this.writer.said(at ?? pdf, pdf, link, label, w.words) : '';
     if (w.into && !to) this.gone(w);
     if (!text) { this.arrived(w); return null; }

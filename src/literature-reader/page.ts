@@ -125,7 +125,7 @@ export class PageEl {
     this.task?.cancel();
     this.el.remove();
     // Safari's and Chrome's canvases keep their memory until they are small.
-    for (const c of Array.from(this.sheet.querySelectorAll('canvas'))) { (c as HTMLCanvasElement).width = 0; (c as HTMLCanvasElement).height = 0; }
+    for (const c of Array.from(this.sheet.querySelectorAll('canvas'))) { c.width = 0; c.height = 0; }
     void this.doc.pdf.getPage(this.page).then((p: Any) => p.cleanup?.(), () => undefined);
   }
 

@@ -6,7 +6,7 @@ import { Platform, type App, type TFile } from 'obsidian';
 import { fromHocr, readScan, scanPath, type ScanFile, type ScanLine } from '../core/pdf-scan.ts';
 import { Doc } from './engine.ts';
 
-declare const require: (n: string) => any;
+declare const require: { (n: 'fs'): typeof import('fs'); (n: 'child_process'): typeof import('child_process') };
 
 /** Pages read at the same time (DEFAULT), and how many are read between two savings. */
 const AT_ONCE = 4, SAVE = 25;

@@ -34,7 +34,7 @@ export function openWord(el: HTMLElement, o: WordOptions, pen: { place(): void; 
   const input = (label: string, value: string, enter: () => void): void => {
     const f = field = el.createEl('textarea', { attr: { placeholder: label, 'aria-label': label, rows: '1' } });
     f.value = value;
-    const grow = (): void => { f.style.height = ''; f.addClass('pdfr-auto'); if (f.scrollHeight) { const h = Math.min(f.scrollHeight, 120) + f.offsetHeight - f.clientHeight; f.removeClass('pdfr-auto'); f.style.height = `${h}px`; } pen.place(); };
+    const grow = (): void => { f.style.removeProperty('height'); f.addClass('pdfr-auto'); if (f.scrollHeight) { const h = Math.min(f.scrollHeight, 120) + f.offsetHeight - f.clientHeight; f.removeClass('pdfr-auto'); f.style.height = `${h}px`; } pen.place(); };
     f.addEventListener('input', () => { if (!writing) typed = f.value; grow(); });
     f.addEventListener('keydown', (e) => {
       e.stopPropagation();

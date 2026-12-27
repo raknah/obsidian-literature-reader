@@ -396,7 +396,7 @@ export class Panel {
     this.empty();
     this.el?.remove();
     this.el = null; this.edge = null; this.body = null; this.tabs = []; this.drag = null;
-    this.v.scroll.style.left = '';
+    this.v.scroll.style.removeProperty('left');
     this.v.contentEl.removeClass('pdfr-panel-beside');
   }
 

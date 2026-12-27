@@ -44,7 +44,7 @@ export const pathOf = (p: string): string => p.trim().replace(/^\/+|\/+$/g, '');
 export function originOf(link: string, p: Props | null | undefined): Origin {
   const links = [p?.['author(s)']].flat().filter((a): a is string => typeof a === 'string' && !!a.trim());
   const authors = links.length || !Array.isArray(p?.author) ? links : authorsOf(p.author.filter((a) => a && typeof a === 'object')).map(linked);
-  const said = [p?.year, p?.published, yearOf((p ?? {}) as Parameters<typeof yearOf>[0])].find((y): y is string | number => (typeof y === 'string' || typeof y === 'number') && !!String(y).trim());
+  const said = [p?.year, p?.published, yearOf(p ?? {})].find((y): y is string | number => (typeof y === 'string' || typeof y === 'number') && !!String(y).trim());
   const year = typeof said === 'string' ? /^(\d{4})-\d\d/.exec(said)?.[1] ?? said : said;
   return { link, authors, ...(year === undefined ? {} : { year }) };
 }

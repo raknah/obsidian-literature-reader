@@ -355,7 +355,7 @@ export class ReaderView extends FileView {
     if (!m) return;
     this.glow = null;
     m.addClass('is-glow');
-    window.setTimeout(() => m!.removeClass('is-glow'), 1200);
+    window.setTimeout(() => m.removeClass('is-glow'), 1200);
   }
 
   private drawMap(): void { this.spine?.draw(this.marks, this.search?.hits ?? []); }

@@ -58,7 +58,7 @@ export class Comments {
   copy(v: MarkdownView): Chooser | null {
     const note = v.file!, ed = v.editor, text = ed.getValue(), got = take(text, ed.posToOffset(ed.getCursor('from')), ed.posToOffset(ed.getCursor('to')));
     if (!got) { new Notice('Mark the comments to copy, or put the cursor in one.'); return null; }
-    const first = new Set(Object.keys(this.app.metadataCache.resolvedLinks[note.path] ?? {}).map((p) => this.app.vault.getAbstractFileByPath(p) as TFile | null).filter((f): f is TFile => f?.extension === 'md' && !this.host.pairs.pdfOf(f)));
+    const first = new Set(Object.keys(this.app.metadataCache.resolvedLinks[note.path] ?? {}).map((p) => this.app.vault.getFileByPath(p)).filter((f): f is TFile => f?.extension === 'md' && !this.host.pairs.pdfOf(f)));
     const w = new Chooser(this.app, { but: note, first, there: (name) => !!(this.host.maker.exists(name) ?? this.host.maker.exists(fileName(name, 'hyphens'))), chosen: (c) => void this.into(c, note, text, got).catch((e) => { console.error('Literature Reader', e); new Notice(`The comments could not be copied: ${(e as Error).message}`, 10000); }) });
     w.open();
     return w;

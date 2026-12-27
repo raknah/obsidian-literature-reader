@@ -416,7 +416,7 @@ export class Adding {
     if (await this.onCanvas(pdf)) { new Notice('A canvas uses this PDF and would be changed with it. Rename the PDF yourself if you want that.', 10000); return; }
     await this.app.fileManager.renameFile(pdf, await this.lib.free(join(pdf.path.slice(0, -pdf.name.length - 1), to.replace(/\.pdf$/, '')), '.pdf'));
   }
-  private file(path: string): TFile | null { return this.app.vault.getAbstractFileByPath(path) as TFile | null; }
+  private file(path: string): TFile | null { return this.app.vault.getFileByPath(path); }
 
   // ---- the tab beside the PDF
 
@@ -495,7 +495,7 @@ export class WhichView extends ItemView {
   getIcon(): string { return 'file-search'; }
   getState(): Record<string, unknown> { return { pdf: this.pdf?.path }; }
   async setState(state: unknown, result: ViewStateResult): Promise<void> {
-    const f = this.app.vault.getAbstractFileByPath(String((state as { pdf?: string } | null)?.pdf ?? '')) as TFile | null;
+    const f = this.app.vault.getFileByPath(String((state as { pdf?: string } | null)?.pdf ?? ''));
     await super.setState(state, result);
     if (f) { this.pdf = f; await this.adding.draw(this); }
   }

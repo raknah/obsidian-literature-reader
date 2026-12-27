@@ -78,7 +78,7 @@ export class Doc {
 
   /** Takes the buffer over: PDF.js hands it to its worker. */
   static async open(data: ArrayBuffer): Promise<Doc> {
-    const lib = await loadPdfJs() as Any;
+    const lib = await loadPdfJs();
     let pdf: Any;
     try {
       pdf = await lib.getDocument({ data: new Uint8Array(data), cMapUrl: `${LIB}cmaps/`, cMapPacked: true, standardFontDataUrl: `${LIB}standard_fonts/`, wasmUrl: `${LIB}wasm/`, iccUrl: `${LIB}iccs/`, isEvalSupported: false, verbosity: 0 }).promise;

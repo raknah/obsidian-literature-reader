@@ -11,7 +11,7 @@ const ROOT = process.env.SRC_ROOT ?? join(import.meta.dirname, '..');
 export class El {
   [k: string]: any;
   tag: string; cls: string; text: string; children: El[] = []; parent: El | null = null; value = ''; disabled = false; attrs: Record<string, string> = {}; on: Record<string, ((e: any) => void)[]> = {};
-  scrollTop = 0; selectionStart = 0; selectionEnd = 0; style = { setProperty() {} }; dataset: Record<string, string> = {}; ownerDocument: any = doc;
+  scrollTop = 0; selectionStart = 0; selectionEnd = 0; style: any = { setProperty() {}, removeProperty(k: string) { this[k] = ''; } }; dataset: Record<string, string> = {}; ownerDocument: any = doc;
   constructor(tag = 'div', o: { cls?: string; text?: string; attr?: Record<string, string>; type?: string; value?: string } = {}) {
     this.tag = tag; this.cls = o.cls ?? ''; this.text = o.text ?? ''; this.attrs = { ...o.attr, ...(o.type ? { type: o.type } : {}) }; if (o.value) this.value = o.value;
   }

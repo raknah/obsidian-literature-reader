@@ -101,7 +101,7 @@ export class Heads {
       const line = el.createDiv({ cls: 'pdfr-line' }), where = pages ? along(ticks.map((t) => t.page), pages) : [];
       where.forEach((x, i) => { const e = line.createDiv({ cls: 'pdfr-tk' }); e.style.left = `${x * 100}%`; e.style.background = ticks[i].hex; });
       if (pages) {
-        const here = Math.min(1, Math.max(0, (at!.page - 1 + Math.min(1, Math.max(0, at!.y))) / pages)) * 100;
+        const here = Math.min(1, Math.max(0, (at.page - 1 + Math.min(1, Math.max(0, at.y))) / pages)) * 100;
         // The stroke has a width: at the end of the line it ends there.
         line.createDiv({ cls: 'pdfr-at' }).style.left = here > 90 ? `min(${here}%, 100% - 24px)` : `${here}%`;
         line.addClass('is-known');

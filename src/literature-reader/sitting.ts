@@ -83,7 +83,7 @@ export class Sitting {
   }
   /** What all notes have in this property. */
   used(property: string): { path: string; raw: unknown }[] {
-    return this.app.vault.getMarkdownFiles().flatMap((f) => { const e = Object.entries(this.props(f) ?? {}).find(([k]) => k.toLowerCase() === property.toLowerCase()); return e ? [{ path: f.path, raw: e[1] as unknown }] : []; });
+    return this.app.vault.getMarkdownFiles().flatMap((f) => { const e = Object.entries(this.props(f) ?? {}).find(([k]) => k.toLowerCase() === property.toLowerCase()); return e ? [{ path: f.path, raw: e[1] }] : []; });
   }
   /** Only this property, and only if it holds what this window put there or nothing. */
   async write(path: string, property: string, values: string[], list: boolean, before: string[]): Promise<void> {

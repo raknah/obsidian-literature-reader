@@ -92,7 +92,7 @@ export function readEntry(entry: string, asked: string): Meaning | null {
   // A derived word: its own kind and sound, the meaning of the root.
   const derived = rest.split(/\sDERIVATIVES\s/)[1]?.split(SECTION)[0];
   for (const w of derived ? [word, ...(word.endsWith('s') ? [word.slice(0, -1)] : [])] : []) {
-    const d = new RegExp(`(?:^|\\s)(${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})(?: \\| ([^|]*) \\|)?(?: \\([^)]*\\))? (noun|adjective|adverb|verb)(?!\\p{L})`, 'iu').exec(derived!);
+    const d = new RegExp(`(?:^|\\s)(${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})(?: \\| ([^|]*) \\|)?(?: \\([^)]*\\))? (noun|adjective|adverb|verb)(?!\\p{L})`, 'iu').exec(derived);
     if (d && (w === word || d[3] === 'noun')) return meaning(d[1], d[3], d[2] ?? '', head);
   }
   return null;

@@ -79,7 +79,7 @@ export function fromRegister(d: Any): Csl | null {
       URL: text(d.resource?.primary?.URL) || (/\/\/(?:dx\.)?doi\.org/.test(text(d.URL)) || !text(d.URL) ? doi && `https://doi.org/${doi}` : text(d.URL)), DOI: doi, 'container-title': text(d['container-title']), volume: count(d.volume), issue: count(d.issue),
       publisher: (d.type === 'posted-content' && text(d.institution?.[0]?.name)) || text(d.publisher), language: text(d.language), abstract: text(d.abstract).replace(/^(?:abstract|summary)[\s:.]+(?=[\p{Lu}\d])/iu, ''), ISBN: isbn13(text(d.ISBN)) ?? '',
     }), author: authorsOf(d.author),
-  } as Csl;
+  };
 }
 
 export function fromOpenLibrary(isbn: string, d: Any): Csl | null {
@@ -88,7 +88,7 @@ export function fromOpenLibrary(isbn: string, d: Any): Csl | null {
   return {
     ...some({ type: 'book', title: sub ? `${title}: ${sub}` : title, issued: dated([year(text(d.publish_date))]), publisher: text(d.publishers?.[0]?.name ?? d.publishers?.[0]), 'publisher-place': text(d.publish_places?.[0]?.name ?? d.publish_places?.[0]), edition: text(d.edition_name), ISBN: isbn }),
     author: typed((d.authors ?? []).map((a: Any) => text(a.name)).join('\n')),
-  } as Csl;
+  };
 }
 
 /** Wikipedia's citation service, in Zotero's form. It must be about this ISBN. */
@@ -99,7 +99,7 @@ export function fromCitoid(isbn: string, d: Any): Csl | null {
   return {
     ...some({ type: typeOf(x.itemType), title, issued: dated(/^(\d{4})(?:-(\d\d))?/.exec(text(x.date))?.slice(1) ?? [year(text(x.date))]), 'container-title': text(x.bookTitle), publisher: text(x.publisher), 'publisher-place': text(x.place), edition: text(x.edition), language: text(x.language), ISBN: isbn, translator: who('translator'), editor: who('editor') }),
     author: who('author'),
-  } as Csl;
+  };
 }
 
 /** One book out of what two catalogues say; the first is the better one. `by`: who made it, as printed ("A and B ; translated by C"). */

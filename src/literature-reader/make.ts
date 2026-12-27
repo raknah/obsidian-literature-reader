@@ -49,7 +49,7 @@ export class Maker {
     const file = o.file?.trim() ? fileName(o.file, 'as typed') : fileName(title, kind.id === 'concept' ? 'hyphens' : 'as typed');
     const there = this.exists(title) ?? this.exists(file);
     if (there && !await this.empty(there)) return { note: there, made: false };
-    const of = kind.id === 'chapter' ? chapterProps(from && this.app.metadataCache.getFileCache(from)?.frontmatter as Props | undefined, o.part ?? {}) : null;
+    const of = kind.id === 'chapter' ? chapterProps(from && this.app.metadataCache.getFileCache(from)?.frontmatter, o.part ?? {}) : null;
     const props = { ...known(kind, title, today(), from && this.origin(from), o.aliases, o.related), ...of?.props }, { text, why } = await this.filled(kind, props, [...ALWAYS, ...o.keep ?? []], of?.more);
     if (there) {
       let made = false;
