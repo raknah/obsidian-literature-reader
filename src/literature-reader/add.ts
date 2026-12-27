@@ -1,0 +1,506 @@
+/**
+ * Adding a work: a PDF (design 4.3), or one without (references.md). The order makes a crash harmless: check the file, copy it, open it, look up, move it to
+ * its name, make the note. Whatever stops in between, the PDF is in the vault and is asked about when it is next opened.
+ */
+import { ItemView, Notice, Platform, type App, type TFile, type ViewStateResult, type WorkspaceLeaf } from 'obsidian';
+import { fits, identifiers, rank, searchWords, titleOf } from '../core/pdf-identify.ts';
+import { mentions, notesFor, noteWith, withPdf } from '../core/pdf-pair.ts';
+import { isPhoto } from '../core/pdf-ink.ts';
+import { change, cslOf, keyed, sameBook, typed, type Csl } from '../core/reference.ts';
+import { Doc, DocError } from './engine.ts';
+import { ReferenceForm } from './form.ts';
+import { clean, join, soon, workOf, type Library, type Work } from './library.ts';
+import type { Pairs } from './pair.ts';
+import { ReaderView, VIEW } from './view.ts';
+import { choose, looking, openWhich } from './which.ts';
+import { AddWindow, QuestionWindow } from './window.ts';
+import type { NoteWriter } from './write.ts';
+
+export const WHICH = 'literature-reader-which';
+
+/** What a PDF says about itself: numbers, words to search with, a title for the note, the text of the first pages. */
+interface Facts { ids: string[]; words: string; title: string; pages: string[] }
+
+/** What draws a question: a tab beside the PDF, or on a phone a window. */
+type Question = WhichView | QuestionWindow;
+
+/** You have not said yet which note it is, or the PDF still has a name no link can have. Your marks wait. */
+export class Unanswered extends Error {}
+
+export class Adding {
+  private app: App;
+  private pairs: Pairs;
+  private writer: NoteWriter;
+  private lib: Library;
+  private facts = new Map<TFile, Promise<Facts>>();
+  /** One note per PDF: whatever wants to make it waits for the one before, and takes that one's note. */
+  private making = new Map<TFile, Promise<TFile | null>>();
+  /** PDFs whose reference is being looked up. */
+  private looking = new Set<TFile>();
+  /** Opens the form; its answer goes to `save`. */
+  form: (heading: string, csl: Csl, save: (csl: Csl) => Promise<unknown>) => void;
+  /** Keeps `pairs.chosen`. */
+  save: () => void = () => {};
+  /** What a mark waits for, and the PDFs whose question you closed instead of answering. */
+  private open = new Map<TFile, { done: Promise<void>; ok(): void; no(e: Error): void }>();
+  private refused = new Set<TFile>();
+
+  constructor(app: App, pairs: Pairs, writer: NoteWriter, lib: Library) { this.app = app; this.pairs = pairs; this.writer = writer; this.lib = lib; this.form = (heading, csl, save) => { new ReferenceForm(app, heading, csl, save).open(); }; }
+
+  /** The ribbon button: a work by its title or number, or a PDF. */
+  window(): void {
+    const fail = (e: unknown): void => { console.error('Literature Reader', e); new Notice(`The note could not be made: ${(e as Error).message}`, 10000); };
+    new AddWindow(this.app, {
+      notes: (q) => notesFor(q, this.own(() => true)).map((n) => ({ path: n.path, name: n.name })), search: (q, show) => this.lib.search(q, show),
+      onPdf: () => this.pick(), onDrop: (f) => { this.addPdf(f).catch(fail); }, onNote: (path) => { this.show(this.file(path)!).catch(fail); }, onWork: (w) => this.addWork(w).then(() => {}, fail),
+      onHand: () => this.form('New reference', { type: 'book', title: '', author: [] }, (csl) => this.addWork(workOf(csl))),
+    }).open();
+  }
+  /** A work without a PDF: the note you have, or a new one with its cover. */
+  async addWork(chosen: Work): Promise<TFile> {
+    const w = await this.lib.full(chosen), there = this.noteOfWork(w);
+    if (there) { new Notice('You have this one already.'); await this.show(there); return there; }
+    const note = await this.lib.create(w, this.key(w.key), null, await this.cover(w));
+    await this.show(note);
+    return note;
+  }
+  private async show(note: TFile): Promise<void> {
+    const open = this.pairs.showing('markdown', note)[0], leaf = open ?? this.app.workspace.getLeaf('tab');
+    if (!open) await leaf.openFile(note);
+    await this.app.workspace.revealLeaf(leaf);
+  }
+  /** The cover of a book; of anything else there is none. A cover that does not come must not cost you the note. */
+  private async cover(w: Work, pdf?: TFile): Promise<string | null> {
+    if (w.csl?.type !== 'book') return null;
+    return this.lib.cover(w, pdf && (() => this.withDoc(pdf, async (d) => ({ data: await d.picture(1, { x: 0, y: 0, w: 1, h: 1 }), cover: await d.look(1, isPhoto) })))).catch((e) => { console.error('Literature Reader', e); return null; });
+  }
+  /** The form for a note that is there. */
+  edit(note: TFile): void {
+    const props = (): Record<string, unknown> => this.app.metadataCache.getFileCache(note)?.frontmatter ?? {}, was = cslOf({ id: plain(note), ...props() });
+    if (!was) { this.form('Edit the reference', { type: 'article-journal', title: String(props().title ?? ''), author: [] }, async (csl) => {
+      await this.fillFrom(note, workOf(csl));
+      await this.app.fileManager.processFrontMatter(note, (p: Record<string, unknown>) => { p.type = csl.type === 'book' ? ['[[books]]'] : csl.type; });
+    }); return; }
+    this.form('Edit the reference', was, async (csl) => {
+      await this.writer.view(note)?.save();
+      await this.app.fileManager.processFrontMatter(note, (p: Record<string, unknown>) => { for (const [k, v] of Object.entries(change(p, was, csl))) if (v !== null || k in p) p[k] = v; });
+    });
+  }
+
+  /** The Mac's own window, or Files on a phone. */
+  pick(): void {
+    const f = activeDocument.createElement('input');
+    f.type = 'file'; f.accept = 'application/pdf,.pdf';
+    // On the page while it is asked: a phone may forget one that is not.
+    f.hidden = true; activeDocument.body.appendChild(f);
+    for (const e of ['change', 'cancel']) f.addEventListener(e, () => f.remove());
+    f.addEventListener('change', () => { const x = f.files?.[0]; if (x) this.addPdf(x).catch((e) => { console.error('Literature Reader', e); new Notice(`${x.name} could not be added: ${(e as Error).message}`, 10000); }); });
+    f.click();
+  }
+
+  async addPdf(file: File): Promise<void> {
+    const data = await file.arrayBuffer(), no = (why: string): void => { new Notice(`${file.name} ${why} Nothing was added.`, 10000); };
+    if (!new TextDecoder('latin1').decode(data.slice(0, 1024)).includes('%PDF')) { no('is not a PDF.'); return; }
+    let facts: Facts;
+    try {
+      const doc = await Doc.open(data.slice(0));
+      try { facts = await this.read(doc, file.name); } finally { doc.close(); }
+    } catch (e) { no(e instanceof DocError && e.kind === 'password' ? 'has a password. Save a copy without it first.' : 'is damaged and cannot be opened.'); return; }
+
+    const twin = await this.twin(data);
+    if (twin) { new Notice('This PDF is already in the vault.'); await this.pairs.read(twin, null); return; }
+    const note = this.known(facts), has = note && this.pairs.pdfOf(note);
+    if (has) { new Notice(`${plain(note)} already has its PDF.`); await this.pairs.read(has, null); return; }
+
+    const pdf = await this.copy(file.name, data);
+    this.fresh.add(pdf); this.facts.set(pdf, Promise.resolve(facts));
+    if (note) { await this.link(pdf, note); await (Platform.isMobile ? this.show(note) : this.pairs.read(pdf, null)); return; }
+    const show = () => (Platform.isMobile ? this.inWindow(pdf) : this.pairs.read(pdf, null));
+    // Otherwise you are asked which work it is, and nothing is sent before you search.
+    if (this.lib.alone) await this.look(pdf, show); else await show();
+  }
+
+  /** The note of a PDF that is about to get a mark. It waits for a look-up; without an answer it is made with the title only. */
+  async noteFor(pdf: TFile): Promise<TFile> {
+    await this.indexed();
+    while (this.blocked(pdf)) await this.answer(pdf);
+    return this.pairs.noteOf(pdf) ?? (await this.make(pdf, () => this.later(pdf)))!;
+  }
+  /** Obsidian has read the notes. Before that, a note it does not know yet would be made a second time. */
+  private async indexed(): Promise<void> {
+    const c = this.app.metadataCache;
+    for (let n = 0; n < 150 && (c as unknown as { initialized?: boolean }).initialized !== true && !this.app.vault.getMarkdownFiles().every((f) => c.getFileCache(f)); n++) await new Promise((r) => window.setTimeout(r, 200));
+  }
+
+  /** Why nothing may be written for this PDF yet. */
+  private blocked(pdf: TFile): 'name' | 'notes' | null {
+    if (/[#^|[\]]/.test(this.app.metadataCache.fileToLinktext(pdf, ''))) return 'name';
+    return !this.pairs.noteOf(pdf) && this.pairs.claims(pdf).length ? 'notes' : null;
+  }
+  /** Waits for your answer beside the PDF. */
+  private answer(pdf: TFile): Promise<void> {
+    const leaf = this.pairs.showing(VIEW, pdf)[0], there = this.open.get(pdf);
+    if (there) return there.done;
+    if (this.refused.has(pdf)) return Promise.reject(new Unanswered());
+    if (!leaf) { this.refused.add(pdf); new Notice(`Your marks in ${pdf.name} are kept. Open it to say where they go.`, 10000); return Promise.reject(new Unanswered()); }
+    let ok!: () => void, no!: (e: Error) => void;
+    const done = new Promise<void>((a, b) => { ok = a; no = b; });
+    this.open.set(pdf, { done, ok, no });
+    this.ask(leaf, pdf).catch((e: Error) => { this.open.delete(pdf); no(e); });
+    return done;
+  }
+  private answered(pdf: TFile): void { const o = this.open.get(pdf); if (o && !this.blocked(pdf)) { this.open.delete(pdf); o.ok(); } }
+  /** You mark something or opens the PDF again: the question may come again. */
+  again(pdf: TFile): void { this.refused.delete(pdf); }
+  /** A PDF has another name; a question about its name may be answered by that. */
+  renamed(pdf: TFile): void { this.answered(pdf); for (const q of this.asked(pdf)) if (!q.done) void this.draw(q); }
+
+  /** The command: looks again, and fills in what is empty in a note that is there. */
+  async find(v: { file: TFile | null; leaf: WorkspaceLeaf }): Promise<void> {
+    const pdf = v.file!, note = this.pairs.noteOf(pdf);
+    this.facts.delete(pdf);
+    if (!note) { await this.look(pdf, () => this.ask(v.leaf, pdf, true)); return; }
+    this.auto.add(pdf);
+    const f = await this.factsOf(pdf), w = await this.reference(f);
+    this.tried.add(f);
+    if (w) await this.fill(pdf, note, w); else await this.ask(v.leaf, pdf, true);
+  }
+
+  /** A PDF without a note was opened: the question stands beside it, once. */
+  async opened(leaf: WorkspaceLeaf, pdf: TFile): Promise<void> {
+    if (this.looking.has(pdf) || !(leaf.view as ReaderView).state?.asked) await this.ask(leaf, pdf);
+  }
+  /** Questions about PDFs that are no longer open go. */
+  tidy(): void {
+    for (const l of this.app.workspace.getLeavesOfType(WHICH)) { const v = l.view as WhichView; if (v.pdf && !this.pairs.showing(VIEW, v.pdf).length) { v.done = true; l.detach(); } }
+  }
+  /** You closed the question yourself: it is not put again. */
+  closed(pdf: TFile): void {
+    const o = this.open.get(pdf);
+    if (o) {
+      this.open.delete(pdf); this.refused.add(pdf);
+      new Notice(this.blocked(pdf) === 'name' ? 'Your marks are kept until this PDF has another name.' : 'Your marks are kept until you say which note they go to.', 10000);
+      o.no(new Unanswered());
+    }
+    for (const l of this.pairs.showing(VIEW, pdf)) { const s = (l.view as ReaderView).state; if (s) s.asked = true; }
+  }
+
+  /** A note came from elsewhere: it takes the place of the question. */
+  async noticed(): Promise<void> {
+    for (const l of this.app.workspace.getLeavesOfType(WHICH)) {
+      const pdf = (l.view as WhichView).pdf, note = pdf && !this.making.has(pdf) && !(l.view as WhichView).filling ? this.pairs.noteOf(pdf) : null;
+      if (pdf && note && !this.blocked(pdf)) await this.beside(pdf, note);
+    }
+  }
+
+  /** Draws the question, or that the reference is being found. */
+  async draw(v: Question): Promise<void> {
+    const pdf = v.pdf!, note = this.pairs.noteOf(pdf);
+    v.stop?.();
+    v.filling = !!note;
+    if (this.looking.has(pdf)) { looking(v.contentEl); return; }
+    const why = this.blocked(pdf), fail = (e: unknown): void => { console.error('Literature Reader', e); new Notice(`This did not work: ${(e as Error).message}`, 10000); };
+    v.title = why === 'name' ? 'This PDF needs another name' : why ? 'Which note is it?' : 'Which work is this?';
+    if (v instanceof WhichView) (v.leaf as unknown as { updateHeader?(): void }).updateHeader?.();
+    if (why === 'name') {
+      const to = `${clean(pdf.name.replace(/\.pdf$/i, '')) || 'Untitled'}.pdf`;
+      choose(v.contentEl, v.title, to === pdf.name ? 'Obsidian cannot link into a folder with # ^ [ ] or | in its name. Rename the folder first.' : 'Obsidian cannot link to a name with # ^ [ ] or | in it.', to === pdf.name ? [] : [{ name: 'Rename', small: to, take: () => { this.rename(pdf, to).catch(fail); } }]);
+      return;
+    }
+    if (why === 'notes') {
+      choose(v.contentEl, v.title, 'These notes all name this PDF. Your marks go to the one you choose.', this.pairs.claims(pdf).map((n) => ({ name: plain(n), small: n.path, take: () => { this.pairs.chosen[pdf.path] = n.path; this.save(); this.beside(pdf, n).catch(fail); } })));
+      return;
+    }
+    const facts = await this.factsOf(pdf);
+    if (v.pdf !== pdf || v.done) return;
+    const own = this.own((r) => !r.pdf);
+    const go = (job: () => Promise<unknown>): void => { job().catch((e) => { console.error('Literature Reader', e); new Notice(`The note could not be made: ${(e as Error).message}`, 10000); void this.draw(v); }); };
+    v.stop = openWhich(v.contentEl, {
+      words: facts.words, now: this.auto.has(pdf), notes: (q) => (note ? [] : notesFor(q, own)), search: (q, show) => this.search(q, facts, pdf.name, show),
+      onWork: (w) => go(() => (note ? this.fill(pdf, note, w) : this.make(pdf, () => this.use(pdf, w)))),
+      onNote: (path) => go(async () => {
+        const n = this.file(path)!;
+        if (!await this.make(pdf, async () => { if (!await this.link(pdf, n)) return null; await this.beside(pdf, n); return n; })) await this.draw(v);
+      }),
+      onHand: note ? undefined : () => this.form('New reference', { type: facts.pages.length >= 12 ? 'book' : 'article-journal', title: facts.title, author: typed('') }, (csl) => this.make(pdf, () => this.use(pdf, workOf(csl)))),
+      onLater: note ? undefined : () => go(() => this.make(pdf, () => this.later(pdf))),
+    });
+  }
+
+  /** Your notes, with what words are looked for in. */
+  private own(which: (r: { pdf: string | null }) => boolean): { path: string; kinds: string[]; text: string; name: string }[] {
+    return this.pairs.refs().filter(which).map((r) => {
+      const p = this.app.metadataCache.getFileCache(this.file(r.path)!)?.frontmatter ?? {};
+      return { path: r.path, kinds: r.kinds, text: [p.title, p['author(s)'], p.author].flat().map((x: unknown) => (typeof x === 'string' ? x : '')).join(' '), name: String(p.title ?? '') || plain(r) };
+    });
+  }
+
+  // ---- finding
+
+  private factsOf(pdf: TFile): Promise<Facts> {
+    let f = this.facts.get(pdf);
+    if (!f) {
+      f = this.withDoc(pdf, (d) => this.read(d, pdf.name));
+      f.catch(() => this.facts.delete(pdf));
+      this.facts.set(pdf, f);
+    }
+    return f;
+  }
+  /** The open PDF of a file, or one opened for this. */
+  private async withDoc<T>(pdf: TFile, run: (d: Doc) => Promise<T>): Promise<T> {
+    const open = this.pairs.showing(VIEW, pdf).map((l) => (l.view as ReaderView).doc).find((d) => d);
+    if (open) return run(open);
+    const doc = await Doc.open(await this.app.vault.readBinary(pdf));
+    try { return await run(doc); } finally { doc.close(); }
+  }
+  private async read(doc: Doc, file: string): Promise<Facts> {
+    const pages = await Promise.all(Array.from({ length: Math.min(12, doc.pages) }, (_, i) => doc.items(i + 1).then((t) => t.map((x) => x.str + (x.hasEOL ? '\n' : '')).join(''), () => '')));
+    const o = { file, ...doc.meta, firstPage: pages[0] ?? '' };
+    return { ids: identifiers(pages), words: searchWords(o), title: titleOf(o), pages };
+  }
+
+  /** Your note of the work the PDF names itself as. A number alone is not enough: it may stand in a list of references. */
+  private known(f: Facts): TFile | null {
+    const title = (n: TFile): string => String(this.app.metadataCache.getFileCache(n)?.frontmatter?.title ?? '');
+    const all = this.withIds(f.ids).filter((n) => title(n) && fits(title(n), f.pages));
+    return all.find((n) => this.pairs.pdfOf(n)) ?? all[0] ?? null;
+  }
+  private withIds(ids: string[]): TFile[] { return this.pairs.refs().filter((r) => noteWith(ids, [r])).map((r) => this.file(r.path)!); }
+  /** The work the PDF names itself as, if its title stands on the first pages. */
+  private async reference(f: Facts): Promise<Work | null> {
+    for (const id of f.ids.slice(0, 3)) { const w = await soon(this.lib.lookUp(id)); if (w && fits(w.title, f.pages)) return w; }
+    return null;
+  }
+
+  private async search(q: string, facts: Facts, file: string, show: (works: Work[]) => void): Promise<void> {
+    const first: Work[] = [];
+    // Your words unchanged, for a PDF that was in the vault already: nothing has been looked up for it yet.
+    if (!identifiers([q, q])[0] && q === facts.words && !this.tried.has(facts)) { this.tried.add(facts); const w = await this.reference(facts); if (w) { first.push(w); show(first); } }
+    await this.lib.search(q, (works) => show([...first, ...rank(works, file)]));
+  }
+  private tried = new Set<Facts>();
+  /** You asked for the reference, so the search goes out by itself. */
+  private auto = new Set<TFile>();
+  /** Added since Obsidian started: these may be moved to their name. */
+  private fresh = new Set<TFile>();
+
+  /** The same file, whatever it is called. */
+  private async twin(data: ArrayBuffer): Promise<TFile | null> {
+    const a = new Uint8Array(data);
+    for (const f of this.app.vault.getFiles()) {
+      if (f.extension !== 'pdf' || f.stat.size !== a.length) continue;
+      const b = new Uint8Array(await this.app.vault.readBinary(f));
+      if (a.length === b.length && a.every((x, i) => x === b[i])) return f;
+    }
+    return null;
+  }
+
+  // ---- making
+
+  /** Looks up while the page is on screen already; `show` opens it. */
+  private look(pdf: TFile, show: () => Promise<unknown>): Promise<TFile | null> {
+    this.looking.add(pdf); this.auto.add(pdf);
+    return this.make(pdf, async () => {
+      let w: Work | null = null;
+      try {
+        const found = this.factsOf(pdf).then((f) => { this.tried.add(f); return this.reference(f); });
+        found.catch(() => {});
+        // The note does not depend on the tab: if that fails, it is made all the same.
+        await show().catch((e) => { console.error('Literature Reader', e); });
+        await Promise.all([...this.asking.values()].map((p) => p.catch((e) => { console.error('Literature Reader', e); })));
+        if (this.blocked(pdf)) return null;
+        w = await found;
+        if (w) return await this.use(pdf, w);
+      } catch (e) { console.error('Literature Reader', e); } finally { this.looking.delete(pdf); if (!w || !this.pairs.noteOf(pdf)) for (const q of this.asked(pdf)) void this.draw(q); }
+      return null;
+    });
+  }
+  private make(pdf: TFile, job: () => Promise<TFile | null>): Promise<TFile | null> {
+    const run = (this.making.get(pdf) ?? Promise.resolve(null)).catch(() => null).then((n) => n ?? job());
+    this.making.set(pdf, run);
+    void run.catch(() => {}).then(() => { if (this.making.get(pdf) === run) this.making.delete(pdf); });
+    return run;
+  }
+
+  /** The work is known: the note you have, or a new one. */
+  private async use(pdf: TFile, chosen: Work): Promise<TFile | null> {
+    const was = this.app.workspace.getMostRecentLeaf() ?? null, w = await this.lib.full(chosen), there = this.noteOfWork(w);
+    if (there) { const has = this.pairs.pdfOf(there); if (has) new Notice(`${plain(there)} already has a PDF. This one was left where it is.`, 10000); else await this.link(pdf, there); await this.beside(pdf, there); return there; }
+    const key = this.key(w.key);
+    await this.move(pdf, key);
+    const note = await this.lib.create(w, key, pdf, await this.cover(w, pdf));
+    await this.beside(pdf, note, true, was);
+    return note;
+  }
+  /** Title only; *Find the reference* fills in the rest. */
+  private async later(pdf: TFile): Promise<TFile> { return this.bare(pdf, (await this.factsOf(pdf)).title); }
+
+  private async bare(pdf: TFile, title: string): Promise<TFile> {
+    const { folder } = this.lib, link = this.app.metadataCache.fileToLinktext(pdf, '');
+    await this.lib.folderFor(folder);
+    const note = await this.app.vault.create(await this.lib.free(join(folder, clean(title) || 'Untitled'), '.md'), `---\ntitle: ${JSON.stringify(title)}\npdf: ${JSON.stringify(`[[${link}]]`)}\n---\n\n# [[${link}|PDF]]\n\n`);
+    await this.beside(pdf, note, true);
+    return note;
+  }
+
+  /** What is empty in the note is filled in; what you wrote stays. A note named by its title only gets its real name. */
+  private async fill(pdf: TFile, note: TFile, chosen: Work): Promise<void> {
+    const w = await this.lib.full(chosen), other = this.noteOfWork(w);
+    if (other && other !== note) { new Notice(`${plain(other)} is the note of this work already. Nothing was changed.`, 10000); this.dismiss(pdf); return; }
+    let stays = '';
+    const old = plain(note), key = this.key(w.key, note);
+    await this.move(pdf, key);
+    await this.fillFrom(note, w, key, pdf);
+    if (!old.startsWith('@') && note.parent?.path === this.lib.folder && old === clean((await this.factsOf(pdf)).title)) {
+      if (await this.onCanvas(note)) stays = ' The note keeps its name, because a canvas links to it.'; else await this.app.fileManager.renameFile(note, join(this.lib.folder, `@${key}.md`));
+    }
+    this.dismiss(pdf);
+    new Notice(`Filled in from ${w.title}.${stays}`);
+  }
+
+  /** What is empty in the properties, from a work. */
+  private async fillFrom(note: TFile, w: Work, key = this.key(w.key, note), pdf: TFile | null = null): Promise<void> {
+    const old = plain(note), had = this.app.metadataCache.getFileCache(note)?.frontmatter?.cover, props = this.lib.properties(w, key, pdf, had ? null : await this.cover(w, pdf ?? undefined));
+    await this.writer.view(note)?.save();
+    await this.app.fileManager.processFrontMatter(note, (p: Record<string, unknown>) => {
+      const empty = (v: unknown): boolean => v === undefined || v === null || v === '' || (Array.isArray(v) && !v.length);
+      for (const [k, v] of Object.entries(props)) if (!empty(v) && (empty(p[k]) || (k === 'title' && clean(String(p[k])) === old))) p[k] = v;
+    });
+  }
+
+  private noteOfWork(w: Work): TFile | null {
+    const all = this.withIds([w.id, w.csl?.DOI, w.csl?.ISBN].filter(Boolean).map(String));
+    return all.find((n) => this.pairs.pdfOf(n)) ?? all[0] ?? this.withKey(w.key).find((n) => flat(this.titled(n)) === flat(w.title)) ?? this.bookLike(w.csl);
+  }
+  /** A note from before numbers and keys, by title and author. */
+  private bookLike(csl: Csl | null): TFile | null {
+    if (csl?.type !== 'book') return null;
+    return this.app.vault.getMarkdownFiles().find((n) => { const p = this.lib.holds(n.path) ? this.app.metadataCache.getFileCache(n)?.frontmatter : null, c = p && keyed({ ...(n.path.startsWith(`${this.lib.books}/`) ? { type: '[[books]]' } : {}), ...p }); return !!c && !p.ISBN && sameBook(c, csl); }) ?? null;
+  }
+  private titled(n: TFile): string { return String(this.app.metadataCache.getFileCache(n)?.frontmatter?.title ?? ''); }
+  /** Notes that have this key, by name or by `id`. */
+  private withKey(key: string): TFile[] { return this.app.vault.getMarkdownFiles().filter((n) => n.path === join(this.lib.folder, `@${key}.md`) || (this.lib.holds(n.path) && String(this.app.metadataCache.getFileCache(n)?.frontmatter?.id ?? '') === key)); }
+  /** Two works may have the same key: the second gets a letter, as citations do. */
+  private key(key: string, mine?: TFile): string {
+    for (let i = 0; ; i++) { const k = key + (i ? String.fromCharCode(97 + i) : ''); if (this.withKey(k).every((n) => n === mine)) return k; }
+  }
+
+  // ---- files
+
+  /** Writes `pdf` into a note you have, and nothing else; false if something of your stands there. */
+  private async link(pdf: TFile, note: TFile): Promise<boolean> {
+    const link = this.app.metadataCache.fileToLinktext(pdf, note.path);
+    const ok = this.pairs.pdfOf(note) === null && await this.writer.edit(note, (t) => withPdf(t, link));
+    if (!ok) new Notice(`${plain(note)} has a PDF already. It was left as it is.`, 10000);
+    else this.pairs.told.set(pdf, note);
+    return ok;
+  }
+  private async copy(name: string, data: ArrayBuffer): Promise<TFile> {
+    await this.lib.folderFor(this.lib.files);
+    return this.app.vault.createBinary(await this.lib.free(join(this.lib.files, clean(name.replace(/\.pdf$/i, '')) || 'Untitled'), '.pdf'), data);
+  }
+  /** To its place and name, in a folder of its own. A PDF that you keep elsewhere stays there, and so does one on a canvas. */
+  private async move(pdf: TFile, key: string): Promise<void> {
+    const to = join(this.lib.files, key, key), dir = to.slice(0, to.lastIndexOf('/'));
+    if (pdf.path === `${to}.pdf` || (!this.fresh.has(pdf) && !pdf.path.startsWith(`${this.lib.files}/`))) return;
+    if (await this.onCanvas(pdf)) { new Notice(`${pdf.name} keeps its place and name, because a canvas uses it.`); return; }
+    await this.lib.folderFor(dir);
+    await this.app.fileManager.renameFile(pdf, await this.lib.free(to, '.pdf'));
+  }
+  /** Another name for a file changes every canvas that uses it, and canvases are never written. */
+  private async onCanvas(f: TFile): Promise<boolean> {
+    const all = this.app.vault.getFiles().filter((c) => c.extension === 'canvas');
+    return (await Promise.all(all.map((c) => this.app.vault.cachedRead(c)))).some((t) => mentions(t, f.path));
+  }
+  private async rename(pdf: TFile, to: string): Promise<void> {
+    if (await this.onCanvas(pdf)) { new Notice('A canvas uses this PDF and would be changed with it. Rename the PDF yourself if you want that.', 10000); return; }
+    await this.app.fileManager.renameFile(pdf, await this.lib.free(join(pdf.path.slice(0, -pdf.name.length - 1), to.replace(/\.pdf$/, '')), '.pdf'));
+  }
+  private file(path: string): TFile | null { return this.app.vault.getAbstractFileByPath(path) as TFile | null; }
+
+  // ---- the tab beside the PDF
+
+  private asking = new Map<TFile, Promise<void>>();
+  /** The window about a PDF, on a phone. */
+  private windows = new Map<TFile, QuestionWindow>();
+  /** For the tests. */
+  onWindow: (w: QuestionWindow) => void = () => {};
+  private async inWindow(pdf: TFile): Promise<void> {
+    if (this.windows.has(pdf)) return;
+    const w = new QuestionWindow(this.app, pdf, () => {
+      if (this.windows.get(pdf) === w) this.windows.delete(pdf);
+      if (w.done) return;
+      this.closed(pdf);
+      if (!w.filling && !this.pairs.noteOf(pdf)) new Notice(`${pdf.name} is in your vault without a note. Open it and choose “Find the reference” to go on.`, 10000);
+    });
+    this.windows.set(pdf, w); this.onWindow(w);
+    w.open();
+    await this.draw(w);
+  }
+  private asked(pdf: TFile): Question[] { const w = this.windows.get(pdf); return [...this.questions(pdf).map((l) => l.view as WhichView), ...(w ? [w] : [])]; }
+  private questions(pdf: TFile): WorkspaceLeaf[] { return this.app.workspace.getLeavesOfType(WHICH).filter((l) => (l.view as WhichView).pdf === pdf); }
+  /** `own`: in a tab of its own, even if a note stands beside. */
+  private ask(leaf: WorkspaceLeaf, pdf: TFile, own = false): Promise<void> {
+    if (Platform.isMobile) return this.inWindow(pdf);
+    if (this.asking.has(pdf)) return this.asking.get(pdf)!;
+    const run = (async (): Promise<void> => {
+      const there = this.questions(pdf)[0];
+      if (there) { await this.app.workspace.revealLeaf(there); return; }
+      const at = this.pairs.place(leaf, pdf, own);
+      await at?.setViewState({ type: WHICH, state: { pdf: pdf.path }, active: own });
+    })().finally(() => this.asking.delete(pdf));
+    this.asking.set(pdf, run);
+    return run;
+  }
+  private dismiss(pdf: TFile): void { const w = this.windows.get(pdf); if (w) { w.done = true; w.close(); } for (const l of this.questions(pdf)) { (l.view as WhichView).done = true; l.detach(); } }
+
+  /**
+   * The note takes the place of the question; you stay in the PDF, or in whatever other tab you have gone to (`was`).
+   * `made`: its properties are open this once, the cursor below the heading.
+   */
+  private async beside(pdf: TFile, note: TFile, made = false, was = this.app.workspace.getMostRecentLeaf()): Promise<void> {
+    const ws = this.app.workspace, leaf = this.pairs.showing(VIEW, pdf)[0], [at, ...more] = this.questions(pdf);
+    const away = !!was && was !== leaf && was.getViewState().type !== WHICH;
+    this.pairs.told.set(pdf, note);
+    this.answered(pdf);
+    if (Platform.isMobile) { this.dismiss(pdf); await this.show(note); return; }
+    for (const l of more) { (l.view as WhichView).done = true; l.detach(); }
+    if (at) {
+      (at.view as WhichView).done = true;
+      if (this.pairs.showing('markdown', note).length) at.detach(); else await at.openFile(note, { active: false });
+    }
+    if (leaf) await this.pairs.open(leaf, note);
+    const back = away ? was : leaf;
+    if (back && !(away && ws.getMostRecentLeaf() === was)) ws.setActiveLeaf(back, { focus: true });
+    const v = made ? this.writer.view(note) : null;
+    if (!v || v.getMode() !== 'source') return;
+    (v as unknown as { metadataEditor?: { setCollapse?(c: boolean): void } }).metadataEditor?.setCollapse?.(false);
+    const lines = v.editor.getValue().split('\n'), h = lines.findIndex((l) => l.startsWith('# '));
+    if (h >= 0) v.editor.setCursor({ line: Math.min(h + 2, lines.length - 1), ch: 0 });
+  }
+}
+
+export class WhichView extends ItemView {
+  pdf: TFile | null = null;
+  /** Closed by the plugin, not by you. */
+  done = false;
+  /** There is a note; its empty properties are to be filled in. */
+  filling = false;
+  stop: (() => void) | null = null;
+  private adding: Adding;
+  constructor(leaf: WorkspaceLeaf, adding: Adding) { super(leaf); this.adding = adding; this.navigation = true; }
+  getViewType(): string { return WHICH; }
+  title = 'Which work is this?';
+  getDisplayText(): string { return this.title; }
+  getIcon(): string { return 'file-search'; }
+  getState(): Record<string, unknown> { return { pdf: this.pdf?.path }; }
+  async setState(state: unknown, result: ViewStateResult): Promise<void> {
+    const f = this.app.vault.getAbstractFileByPath(String((state as { pdf?: string } | null)?.pdf ?? '')) as TFile | null;
+    await super.setState(state, result);
+    if (f) { this.pdf = f; await this.adding.draw(this); }
+  }
+  async onClose(): Promise<void> { this.stop?.(); if (this.pdf && !this.done) this.adding.closed(this.pdf); }
+}
+
+const plain = (f: { path: string }): string => f.path.split('/').pop()!.replace(/\.md$/, '');
+const flat = (s: string): string => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
