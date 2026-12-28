@@ -5,6 +5,7 @@ import type { Found } from '../core/pdf-callout.ts';
 import { colourOf } from '../core/pdf-colors.ts';
 import { along, firstNames, isPdfHeading, passages, workOf, type Work } from '../core/pdf-head.ts';
 import { formatLink } from '../core/pdf-link.ts';
+import type { Adding } from './add.ts';
 import type { Library } from './library.ts';
 import type { Reading, Saved } from './main.ts';
 import type { Marks } from './marks.ts';
@@ -13,7 +14,7 @@ import { Tidy } from './properties.ts';
 import type { Settings } from './settings.ts';
 import type { Sitting } from './sitting.ts';
 
-export interface HeadHost { data: Saved; prefs(): Settings; library: Library; pairs: Pairs; marks: Marks; sitting: Pick<Sitting, 'lack' | 'open'>; remember(): void }
+export interface HeadHost { data: Saved; prefs(): Settings; library: Library; pairs: Pairs; marks: Marks; sitting: Pick<Sitting, 'lack' | 'open'>; adding: Pick<Adding, 'pickFor'>; remember(): void }
 /** Obsidian's block of properties; it is not documented. */
 interface Properties { containerEl: HTMLElement; collapsed: boolean; setCollapse(on: boolean, animate?: boolean): void }
 type NoteView = MarkdownView & { metadataEditor?: Properties; onMarkdownFold?(): void };
@@ -115,7 +116,11 @@ export class Heads {
       row.createEl('button', { cls: 'pdfr-read', text: begun ? `Read on from ${at.label ?? `pdf p ${at.page}`}` : 'Start reading' }).addEventListener('click', () => go(Platform.isMobile && at ? `#page=${at.page}` : undefined));
       row.createSpan({ text: passages(marks.length) });
       quiet(row);
-    } else if (work.abstract) quiet(el.createDiv({ cls: 'pdfr-go' }));
+    } else {
+      const row = el.createDiv({ cls: 'pdfr-go' });
+      row.createEl('button', { cls: 'pdfr-read', text: 'Add PDF' }).addEventListener('click', () => { this.host.adding.pickFor(note); });
+      quiet(row);
+    }
     if (lack) el.createEl('button', { cls: 'pdfr-quiet pdfr-lack', text: lack }).addEventListener('click', () => { this.host.sitting.open(note); });
     old?.el.remove();
     box.parentElement!.insertBefore(el, box);

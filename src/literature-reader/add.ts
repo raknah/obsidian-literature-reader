@@ -7,19 +7,23 @@ import { fits, identifiers, rank, searchWords, titleOf } from '../core/pdf-ident
 import { mentions, notesFor, noteWith, withPdf } from '../core/pdf-pair.ts';
 import { isPhoto } from '../core/pdf-ink.ts';
 import { change, cslOf, keyed, sameBook, typed, type Csl } from '../core/reference.ts';
+import { nearest, words } from '../core/article.ts';
 import { Doc, DocError } from './engine.ts';
 import { ReferenceForm } from './form.ts';
 import { clean, join, soon, workOf, type Library, type Work } from './library.ts';
 import type { Pairs } from './pair.ts';
 import { ReaderView, VIEW } from './view.ts';
-import { choose, looking, openWhich } from './which.ts';
-import { AddWindow, QuestionWindow } from './window.ts';
+import { choose, looking, openWhich, type WhichOptions } from './which.ts';
+import { AddWindow, FindWindow, QuestionWindow } from './window.ts';
 import type { NoteWriter } from './write.ts';
 
 export const WHICH = 'literature-reader-which';
 
 /** What a PDF says about itself: numbers, words to search with, a title for the note, the text of the first pages. */
 interface Facts { ids: string[]; words: string; title: string; pages: string[] }
+
+/** A PDF from outside the vault that can be read. `twin`: the same file is in the vault already. */
+export interface Ready { name: string; data: ArrayBuffer; facts: Facts; twin: TFile | null }
 
 /** What draws a question: a tab beside the PDF, or on a phone a window. */
 type Question = WhichView | QuestionWindow;
@@ -39,30 +43,82 @@ export class Adding {
   private looking = new Set<TFile>();
   /** Opens the form; its answer goes to `save`. */
   form: (heading: string, csl: Csl, save: (csl: Csl) => Promise<unknown>) => void;
+  /** Opens the search for a cited key, and gives back what closes it. */
+  seek: (heading: string, o: WhichOptions) => () => void;
   /** Keeps `pairs.chosen`. */
   save: () => void = () => {};
   /** What a mark waits for, and the PDFs whose question you closed instead of answering. */
   private open = new Map<TFile, { done: Promise<void>; ok(): void; no(e: Error): void }>();
   private refused = new Set<TFile>();
 
-  constructor(app: App, pairs: Pairs, writer: NoteWriter, lib: Library) { this.app = app; this.pairs = pairs; this.writer = writer; this.lib = lib; this.form = (heading, csl, save) => { new ReferenceForm(app, heading, csl, save).open(); }; }
+  constructor(app: App, pairs: Pairs, writer: NoteWriter, lib: Library) { this.app = app; this.pairs = pairs; this.writer = writer; this.lib = lib; this.form = (heading, csl, save) => { new ReferenceForm(app, heading, csl, save).open(); }; this.seek = (heading, o) => { const w = new FindWindow(app, heading, o); w.open(); return () => w.close(); }; }
 
   /** The ribbon button: a work by its title or number, or a PDF. */
   window(): void {
     const fail = (e: unknown): void => { console.error('Literature Reader', e); new Notice(`The note could not be made: ${(e as Error).message}`, 10000); };
     new AddWindow(this.app, {
       notes: (q) => notesFor(q, this.own(() => true)).map((n) => ({ path: n.path, name: n.name })), search: (q, show) => this.lib.search(q, show),
-      onPdf: () => this.pick(), onDrop: (f) => { this.addPdf(f).catch(fail); }, onNote: (path) => { this.show(this.file(path)!).catch(fail); }, onWork: (w) => this.addWork(w).then(() => {}, fail),
-      onHand: () => this.form('New reference', { type: 'book', title: '', author: [] }, (csl) => this.addWork(workOf(csl))),
+      onPdf: () => this.pick(), onDrop: (f) => { this.addPdf(f).catch(fail); }, onNote: (path, pdf) => { const n = this.file(path)!; (pdf ? this.attach(n, pdf) : this.show(n)).catch(fail); }, onWork: (w, pdf) => this.addWork(w, pdf).then(() => {}, fail),
+      onHand: (pdf) => this.form('New reference', { type: 'book', title: '', author: [] }, (csl) => this.addWork(workOf(csl), pdf)),
+      fromDisk: (then) => this.fromDisk(then), ready: (f) => this.ready(f),
     }).open();
   }
-  /** A work without a PDF: the note you have, or a new one with its cover. */
-  async addWork(chosen: Work): Promise<TFile> {
+  /** A work: the note you have, or a new one with its cover; with the PDF you gave along, or without one. */
+  async addWork(chosen: Work, pdf: Ready | null = null): Promise<TFile> {
     const w = await this.lib.full(chosen), there = this.noteOfWork(w);
+    if (there && pdf) { await this.attach(there, pdf); return there; }
+    if (pdf && !this.taken(pdf, null)) {
+      const key = this.key(w.key), file = await this.keep(pdf, key), note = await this.lib.create(w, key, file, await this.cover(w, file));
+      this.pairs.told.set(file, note);
+      await this.together(note, file, w.title, pdf);
+      return note;
+    }
     if (there) { new Notice('You have this one already.'); await this.show(there); return there; }
     const note = await this.lib.create(w, this.key(w.key), null, await this.cover(w));
     await this.show(note);
     return note;
+  }
+  /** The PDF of a note that has none: the button above the note, the command, or the window. */
+  async attach(note: TFile, pdf: Ready): Promise<void> {
+    if (this.attaching.has(note)) return;
+    this.attaching.add(note);
+    try {
+      const has = this.pairs.pdfOf(note);
+      if (has) { new Notice(`${plain(note)} already has its PDF. Nothing was added.`, 10000); await this.show(note); return; }
+      if (this.taken(pdf, note)) return;
+      // Asked before anything is copied: something may stand in `pdf` that leads nowhere.
+      if (!withPdf(this.writer.view(note)?.editor.getValue() ?? await this.app.vault.read(note), 'x')) { new Notice(`The property pdf of ${plain(note)} is not empty, but its PDF is not in the vault. Clear it first. Nothing was added.`, 10000); await this.show(note); return; }
+      const id = this.app.metadataCache.getFileCache(note)?.frontmatter?.id as unknown, key = clean(typeof id === 'string' ? id : '') || plain(note).replace(/^@/, '');
+      const file = await this.keep(pdf, key);
+      if (await this.link(file, note)) await this.together(note, file, this.titled(note), pdf);
+    } finally { this.attaching.delete(note); }
+  }
+  private attaching = new Set<TFile>();
+  /** From the Mac's window straight to a note. */
+  pickFor(note: TFile): void {
+    this.fromDisk((f) => { this.ready(f).then((r) => (r ? this.attach(note, r) : undefined)).catch((e) => { console.error('Literature Reader', e); new Notice(`${f.name} could not be added: ${(e as Error).message}`, 10000); }); });
+  }
+  /** The same file is the PDF of another note. */
+  private taken(pdf: Ready, note: TFile | null): boolean {
+    const other = pdf.twin && (this.pairs.noteOf(pdf.twin) ?? this.pairs.claims(pdf.twin).find((n) => n !== note));
+    if (other && other !== note) new Notice(`${pdf.name} is in the vault already, as the PDF of ${plain(other)}. It was not added a second time.`, 10000);
+    return !!other && other !== note;
+  }
+  /** In the vault under the key of its note. One that is there already is not copied. */
+  private async keep(pdf: Ready, key: string): Promise<TFile> {
+    if (pdf.twin) { await this.move(pdf.twin, key); return pdf.twin; }
+    const dir = join(this.lib.files, key);
+    await this.lib.folderFor(this.lib.files); await this.lib.folderFor(dir);
+    const file = await this.app.vault.createBinary(await this.lib.free(join(dir, key), '.pdf'), pdf.data);
+    this.facts.set(file, Promise.resolve(pdf.facts));
+    return file;
+  }
+  /** Note and PDF side by side, so you see whether it is the right one; and you are told if its title is not on the first pages. */
+  private async together(note: TFile, file: TFile, title: string, pdf: Ready): Promise<void> {
+    await this.show(note);
+    if (!Platform.isMobile) await this.pairs.read(file, this.pairs.showing('markdown', note)[0] ?? null);
+    if (title && pdf.facts.pages.some((p) => p.trim()) && !fits(title, pdf.facts.pages)) new Notice(`${pdf.name} was added, but its first pages do not name “${title}”. If it is the wrong one, clear pdf in the properties of the note.`, 12000);
+    else if (Platform.isMobile) new Notice(`${plain(note)} has its PDF now.`);
   }
   private async show(note: TFile): Promise<void> {
     const open = this.pairs.showing('markdown', note)[0], leaf = open ?? this.app.workspace.getLeaf('tab');
@@ -87,27 +143,48 @@ export class Adding {
     });
   }
 
+  /** A key you cite, without a note or with an empty one: you find the work, and it is filled in, or its note is made, under that key. */
+  cited(key: string, note: TFile | null): void {
+    const take = async (chosen: Work): Promise<void> => {
+      const w = await this.lib.full(chosen), there = this.noteOfWork(w);
+      if (there && there !== note) { new Notice(`${plain(there)} is the note of this work already. Cite that one instead of ${key}.`, 10000); return; }
+      if (note) await this.fillFrom(note, w, key); else await this.lib.create(w, key, null, await this.cover(w));
+    };
+    const shut = this.seek(`Which work is ${key}?`, {
+      words: words(key), now: true, notes: () => [], onNote: () => {}, search: (q, show) => this.lib.search(q, (works) => show(nearest(key, works))),
+      onWork: (w) => { take(w).catch((e) => { console.error('Literature Reader', e); new Notice(`The reference could not be filled in: ${(e as Error).message}`, 10000); }).finally(() => shut()); },
+      onHand: () => { shut(); if (note) this.edit(note); else this.form('New reference', { type: 'article-journal', title: '', author: [] }, (csl) => take(workOf(csl))); },
+    });
+  }
+
+  pick(): void { this.fromDisk((x) => { this.addPdf(x).catch((e) => { console.error('Literature Reader', e); new Notice(`${x.name} could not be added: ${(e as Error).message}`, 10000); }); }); }
   /** The Mac's own window, or Files on a phone. */
-  pick(): void {
+  fromDisk(then: (f: File) => void): void {
     const f = activeDocument.createElement('input');
     f.type = 'file'; f.accept = 'application/pdf,.pdf';
     // On the page while it is asked: a phone may forget one that is not.
     f.hidden = true; activeDocument.body.appendChild(f);
     for (const e of ['change', 'cancel']) f.addEventListener(e, () => f.remove());
-    f.addEventListener('change', () => { const x = f.files?.[0]; if (x) this.addPdf(x).catch((e) => { console.error('Literature Reader', e); new Notice(`${x.name} could not be added: ${(e as Error).message}`, 10000); }); });
+    f.addEventListener('change', () => { const x = f.files?.[0]; if (x) then(x); });
     f.click();
   }
 
-  async addPdf(file: File): Promise<void> {
+  /** Reads a file before anything is copied; null, and you are told why, if it cannot be used. */
+  async ready(file: File): Promise<Ready | null> {
     const data = await file.arrayBuffer(), no = (why: string): void => { new Notice(`${file.name} ${why} Nothing was added.`, 10000); };
-    if (!new TextDecoder('latin1').decode(data.slice(0, 1024)).includes('%PDF')) { no('is not a PDF.'); return; }
+    if (!new TextDecoder('latin1').decode(data.slice(0, 1024)).includes('%PDF')) { no('is not a PDF.'); return null; }
     let facts: Facts;
     try {
       const doc = await Doc.open(data.slice(0));
       try { facts = await this.read(doc, file.name); } finally { doc.close(); }
-    } catch (e) { no(e instanceof DocError && e.kind === 'password' ? 'has a password. Save a copy without it first.' : 'is damaged and cannot be opened.'); return; }
+    } catch (e) { no(e instanceof DocError && e.kind === 'password' ? 'has a password. Save a copy without it first.' : 'is damaged and cannot be opened.'); return null; }
+    return { name: file.name, data, facts, twin: await this.twin(data) };
+  }
 
-    const twin = await this.twin(data);
+  async addPdf(file: File): Promise<void> {
+    const got = await this.ready(file);
+    if (!got) return;
+    const { data, facts, twin } = got;
     if (twin) { new Notice('This PDF is already in the vault.'); await this.pairs.read(twin, null); return; }
     const note = this.known(facts), has = note && this.pairs.pdfOf(note);
     if (has) { new Notice(`${plain(note)} already has its PDF.`); await this.pairs.read(has, null); return; }

@@ -1,6 +1,7 @@
 /** The pen: a stroke for each type of highlight, tags, your own words, and what the author quotes. The same one marks and edits (reading workflow, section 4). Above its line stands what goes on the highlight, below it what goes into a note. */
 import { Platform, setIcon } from 'obsidian';
 import { sameName } from '../core/note-make.ts';
+import type { Keys, Row } from '../core/keys.ts';
 import type { Span } from '../core/pdf-text.ts';
 import type { Box } from '../core/pdf-trim.ts';
 import { openWord, type WordOptions, type WordRow } from './word.ts';
@@ -37,6 +38,7 @@ export interface PenOptions {
   onRemove?: () => void; onShow?: () => void; onReference?: () => void; onSource?: () => void; onClose?(): void;
 }
 export interface Pen {
+  /** For the keyboard reminder: what the keys do now, in its fields or on the page. */ keys(): Keys;
   close(): void; /** The passage has moved. */ move(at: PenOptions['at']): void; /** Whether the key was the pen's. */ key(k: string): boolean;
   /** Closing it now would lose something you typed or chose. */ held(): boolean; words(): string;
   /** Cmd+Enter with the keyboard on the page. */ enter(): void; /** Another note may stand beside the PDF now. */ aim(): void;
@@ -246,6 +248,16 @@ export function openPen(o: PenOptions): Pen {
     held,
     words: () => form?.words.value.trim() ?? '',
     enter() { if (open) finish(true); },
+    keys() {
+      const at = el.ownerDocument.activeElement, adds = o.note && (!o.now || o.onQuote), quote: Row[] = adds ? [['Add with quotation', 'Mod+Enter']] : [];
+      if (form && (at === form.tag || at === form.words)) return [[[o.now ? 'Done' : 'Add', 'Enter'], ...quote], [at === form.tag ? ['To the comment', 'Tab'] : ['To the tags', 'Shift+Tab']], [['Back to the page', 'Escape']]];
+      const n = Math.min(o.colors.length, 9), names = n < 5 ? o.colors.map((c) => c.name).join(', ') : 'Highlight', free = !held();
+      return [
+        [...(n ? [[names, n > 1 ? `1..${n}` : '1']] as Row[] : []), [form ? 'Tags and comment' : 'Tag or comment', 'Tab'], ...quote],
+        [...(o.lines ? [['What the author quotes', 'q']] as Row[] : []), ...(word ? [['Keep the word', 'w']] as Row[] : []), ...(o.onReference && free ? [['Only a link in the note', 'l']] as Row[] : []), ...(o.onSource && free ? [['A note of the source', 's']] as Row[] : [])],
+        [['Close the pen', 'Escape']],
+      ];
+    },
     aim: () => aim(),
     key(k) {
       if (!open) return false;

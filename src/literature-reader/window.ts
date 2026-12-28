@@ -1,19 +1,60 @@
 /** Two windows. The first is that of the ribbon button: a work by its title or number, or a PDF from the Mac. */
 import { Modal, Platform, type App, type TFile } from 'obsidian';
+import type { Ready } from './add.ts';
 import type { Work } from './library.ts';
 import { looking, openWhich, type WhichOptions } from './which.ts';
 
 export class AddWindow extends Modal {
-  private o: Omit<WhichOptions, 'words' | 'now' | 'onWork'> & { onWork(w: Work): Promise<void> } & { onPdf: () => void; onDrop(f: File): void };
+  private o: Omit<WhichOptions, 'words' | 'now' | 'onWork' | 'onNote' | 'onHand'> & {
+    /** `pdf`: the one that goes with it, if you gave one. */
+    onWork(w: Work, pdf: Ready | null): Promise<void>; onNote(path: string, pdf: Ready | null): void; onHand?(pdf: Ready | null): void;
+    onPdf(): void; onDrop(f: File): void; fromDisk(then: (f: File) => void): void; ready(f: File): Promise<Ready | null>;
+  };
   private stop: (() => void) | null = null;
+  /** The PDF you gave along; it may still be read when you choose the work, which then waits for it. */
+  private pdf: Promise<Ready | null> | null = null;
   constructor(app: App, o: AddWindow['o']) { super(app); this.o = o; }
   onOpen(): void {
     const o = this.o, then = <A extends unknown[]>(f: (...a: A) => void) => (...a: A): void => { this.close(); f(...a); };
     this.modalEl.addClass('pdfr-window'); this.setTitle('Add to your library');
-    this.stop = openWhich(this.contentEl, { ...o, words: '', now: false, head: false, first: { name: 'Choose a PDF', small: Platform.isMobile ? 'From your files' : 'From this Mac, or drop it here', take: then(o.onPdf) }, onWork: (w) => { looking(this.contentEl); void o.onWork(w).finally(() => this.close()); }, onNote: then(o.onNote), onHand: o.onHand && then(o.onHand) });
+    const first = { name: 'Choose a PDF', small: Platform.isMobile ? 'From your files' : 'From this Mac, or drop it here', take: then(() => o.onPdf()) };
+    const along = (go: (pdf: Ready | null) => void): void => { if (this.pdf) void this.pdf.then(go); else go(null); };
+    const options: WhichOptions = { notes: o.notes, search: o.search, words: '', now: false, head: false, first, onWork: (w) => { looking(this.contentEl); along((pdf) => { void o.onWork(w, pdf).finally(() => this.close()); }); }, onNote: then((path) => along((pdf) => o.onNote(path, pdf))), onHand: o.onHand && then(() => along((pdf) => o.onHand!(pdf))) };
+    this.stop = openWhich(this.contentEl, options);
+    const field = this.contentEl.querySelector('input')!, row = this.contentEl.querySelector('.pdfr-which-in')!.createDiv({ cls: 'pdfr-with' });
+    // With words in the field a PDF belongs to what you are looking for; without, the PDF itself says what it is.
+    const draw = (name = ''): void => {
+      row.empty(); options.first = this.pdf ? undefined : first;
+      if (this.pdf) {
+        const says = row.createSpan({ attr: { role: 'status' } });
+        says.createEl('b', { text: name }); says.createSpan({ text: ' goes with the one you choose' });
+        row.createEl('button', { text: 'Remove', attr: { 'aria-label': `Remove ${name}` } }).addEventListener('click', () => { this.pdf = null; draw(); field.focus(); });
+      } else if (field.value.trim()) row.createEl('button', { cls: 'pdfr-other', text: 'Add its PDF too' }).addEventListener('click', () => o.fromDisk(take));
+    };
+    const take = (f: File): void => {
+      const mine = this.pdf = o.ready(f).catch(() => null);
+      draw(f.name); field.focus();
+      // It cannot be used, and you were told why.
+      void mine.then((r) => { if (!r && this.pdf === mine) { this.pdf = null; draw(); } });
+    };
+    field.addEventListener('input', () => { if (!this.pdf) draw(); });
     this.modalEl.addEventListener('dragover', (e) => { e.preventDefault(); this.modalEl.addClass('is-over'); });
     this.modalEl.addEventListener('dragleave', () => this.modalEl.removeClass('is-over'));
-    this.modalEl.addEventListener('drop', (e) => { const f = e.dataTransfer?.files[0]; if (!f) return; e.preventDefault(); e.stopPropagation(); this.close(); o.onDrop(f); });
+    this.modalEl.addEventListener('drop', (e) => { const f = e.dataTransfer?.files[0]; if (!f) return; e.preventDefault(); e.stopPropagation(); this.modalEl.removeClass('is-over'); if (this.pdf || field.value.trim()) take(f); else { this.close(); o.onDrop(f); } });
+    field.focus();
+  }
+  onClose(): void { this.stop?.(); this.contentEl.empty(); }
+}
+
+/** Which work a cited key stands for. */
+export class FindWindow extends Modal {
+  private heading: string;
+  private o: WhichOptions;
+  private stop: (() => void) | null = null;
+  constructor(app: App, heading: string, o: WhichOptions) { super(app); this.heading = heading; this.o = o; }
+  onOpen(): void {
+    this.modalEl.addClass('pdfr-window'); this.setTitle(this.heading);
+    this.stop = openWhich(this.contentEl, { ...this.o, head: false, onWork: (w) => { looking(this.contentEl); this.o.onWork(w); } });
     this.contentEl.querySelector('input')?.focus();
   }
   onClose(): void { this.stop?.(); this.contentEl.empty(); }

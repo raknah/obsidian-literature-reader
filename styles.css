@@ -1,3 +1,34 @@
+/* The keyboard reminder (src/shared/reminder.ts): one faint symbol, and the shortcuts under it. Built into each plugin under
+   its own prefix. Every colour is the theme's. */
+.pdfr-keyspot.pdfr-keyspot { color: var(--text-faint); transition: color .14s ease, background-color .14s ease; }
+.pdfr-keyspot.pdfr-keyspot:is(:hover, :focus-visible, [aria-expanded='true']) { color: var(--text-normal); background: color-mix(in srgb, var(--text-normal) 8%, transparent); }
+.pdfr-keyspot.pdfr-keyspot:focus-visible { outline: 2px solid var(--background-modifier-border-focus); outline-offset: -2px; box-shadow: none; }
+.pdfr-keyspot svg { color: inherit; }
+.pdfr-keyname { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.pdfr-keylist {
+  display: flex; flex-direction: column; gap: 12px; position: absolute; z-index: var(--layer-popover); box-sizing: border-box; width: max-content; min-width: min(216px, 100% - 16px); max-width: calc(100% - 16px); padding: 10px 10px 10px 16px; overflow-y: auto; border-radius: 16px;
+  background: var(--background-primary); border: 1px solid var(--background-modifier-border); box-shadow: var(--shadow-l); font: 13px/20px var(--font-interface); letter-spacing: 0; color: var(--text-normal); text-align: start; cursor: default; user-select: none;
+  animation: pdfr-keyopen .16s cubic-bezier(.2, .8, .2, 1);
+}
+.theme-dark .pdfr-keylist { background: color-mix(in srgb, var(--text-normal) 6%, var(--background-primary)); }
+@keyframes pdfr-keyopen { from { opacity: 0; transform: scale(.97); } }
+.pdfr-keylist > * { flex: none; }
+.pdfr-keylist dl { display: grid; gap: 4px; margin: 0; }
+.pdfr-keylist dl > div, .pdfr-keymore { display: flex; align-items: center; justify-content: space-between; gap: 5px; min-height: 22px; }
+/* the air between words and keys: in a narrow pane it goes first, then the words wrap */
+.pdfr-keylist dl > div::before, .pdfr-keymore::before { content: ''; order: 1; flex: 0 1000 24px; }
+.pdfr-keylist dd, .pdfr-keymore button { order: 2; }
+.pdfr-keylist dt { min-width: 0; margin: 0; font-weight: 400; color: inherit; }
+.pdfr-keylist dd { flex: none; display: flex; align-items: center; gap: 3px; margin: 0; }
+.pdfr-keylist kbd {
+  display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: 22px; height: 22px; margin: 0; padding: 0 6px; border: 0; border-radius: 6px; box-shadow: none;
+  background: color-mix(in srgb, var(--text-normal) 8%, transparent); color: inherit; font: 500 12px/1 var(--font-interface); font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.pdfr-keylist dd span { padding: 0 2px; font-size: 12px; color: var(--text-muted); }
+.pdfr-keymore button { flex: none; height: 22px; margin-inline-end: -4px; min-height: 0; padding: 0 6px; border: 0; border-radius: 6px; background: none; box-shadow: none; font: inherit; font-size: 12px; color: var(--text-muted); cursor: pointer; }
+.pdfr-keymore button:is(:hover, :focus-visible) { color: var(--text-normal); background: color-mix(in srgb, var(--text-normal) 8%, transparent); }
+@media (prefers-reduced-motion: reduce) { .pdfr-keylist { animation: none; } .pdfr-keyspot.pdfr-keyspot { transition: none; } }
+
 /* Literature Reader. Colours come from the theme; the marks take theirs from the settings. */
 .pdfr.pdfr { padding: 0; overflow: hidden; position: relative; background: var(--background-primary); --pdfr-ease: cubic-bezier(.22,.8,.24,1); }
 .pdfr-scroll { position: absolute; inset: 0; overflow: hidden auto; scrollbar-width: none; outline: none; overflow-anchor: none; }
@@ -198,6 +229,12 @@
 .pdfr-found button.is-at, .pdfr-found button:hover, .pdfr-found button:focus-visible { background: var(--background-modifier-hover); outline: none; box-shadow: none; }
 .pdfr-which button.pdfr-other { height: 44px; padding: 0 15px; border-radius: 12px; color: var(--text-muted); }
 .pdfr-which button.pdfr-other:hover { color: var(--text-normal); background: none; box-shadow: none; }
+.pdfr-with { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.pdfr-with:empty { display: none; }
+.pdfr-with > span { flex: 1; min-width: 0; padding: 12px 15px; font-size: 14px; line-height: 1.4; color: var(--text-muted); overflow-wrap: anywhere; }
+.pdfr-with b { font-weight: 500; color: var(--text-normal); }
+.pdfr-with > span + button { flex: none; height: 44px; padding: 0 15px; border-radius: 12px; background: none; box-shadow: none; color: var(--text-muted); }
+.pdfr-with > span + button:hover { color: var(--text-normal); }
 .pdfr-which button.pdfr-other:focus-visible { box-shadow: 0 0 0 1.5px var(--background-modifier-border-focus); }
 @media (prefers-reduced-motion: reduce) { .pdfr-looking { animation: none; } }
 
@@ -414,6 +451,70 @@ body.pdfr-bottom .pdfr-kept-rule.pdfr-kept-rule { margin-block: 24px 14px; paddi
 .pdfr-src-file { flex: 1; min-width: 0; padding: 0 4px; overflow-wrap: anywhere; color: var(--text-muted); }
 .pdfr-foot { display: flex; justify-content: flex-end; gap: 10px; margin-top: 4px; }
 .pdfr-window .pdfr-foot button { height: 44px; padding: 0 20px; border-radius: 12px; }
+/* Export article. The sheet is a piece of your article as Pandoc sets it; below it are three rows and one button. */
+.modal.pdfr-window.pdfr-export { width: min(520px, calc(100vw - 32px)); }
+.pdfr-sample { position: relative; height: 252px; overflow: hidden; margin: 0 -4px 10px; padding: 20px 26px 0; border: 1px solid var(--background-modifier-border); border-bottom: 0; border-radius: 4px 4px 0 0; background: var(--background-primary); font: 400 14px/1.58 var(--font-text); color: var(--text-normal); user-select: text; -webkit-mask-image: linear-gradient(#000 80%, transparent); mask-image: linear-gradient(#000 80%, transparent); transition: opacity .16s ease, height .24s cubic-bezier(.2,.8,.2,1); }
+.theme-light .pdfr-sample { background: #fff; }
+/* With the references open there is room for the text only, so that Export stays in view. */
+.pdfr-sample.is-short { height: 124px; }
+.pdfr-sample.is-waiting { opacity: .38; }
+.pdfr-sample:empty { opacity: 0; }
+.pdfr-sample p { margin: 0 0 12px; }
+.pdfr-sample h4 { margin: 0 0 6px; font: 700 14px/1.5 var(--font-text); color: inherit; }
+.pdfr-sample :is(em, strong, i, b) { color: inherit; }
+.pdfr-sample a { color: inherit; text-decoration: none; pointer-events: none; }
+.pdfr-sample sup { font-size: .72em; line-height: 0; }
+.pdfr-sample .csl-entry { clear: both; margin: 0 0 6px; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+.pdfr-sample .hanging-indent .csl-entry { padding-inline-start: 22px; text-indent: -22px; }
+.pdfr-sample .csl-left-margin { float: left; }
+.pdfr-sample .csl-right-inline { margin-inline-start: 26px; }
+.pdfr-sample .citation { border-radius: 3px; }
+.pdfr-sample.is-new :is(.citation, .csl-entry) { animation: pdfr-set .9s ease-out; }
+@keyframes pdfr-set { 0%, 25% { background: color-mix(in srgb, var(--vault-teal, var(--text-accent)) 17%, transparent); } }
+.pdfr-tells { margin: 0; color: var(--text-muted); }
+.pdfr-export button.pdfr-opens { display: flex; align-items: center; justify-content: flex-start; gap: 8px; width: 100%; height: auto; min-height: 43px; padding: 4px; border: 0; border-radius: 4px; background: none; box-shadow: none; font: inherit; color: inherit; text-align: start; white-space: normal; cursor: pointer; }
+.pdfr-export button.pdfr-opens > span:first-child { flex: 1; min-width: 0; }
+.pdfr-chevron { display: flex; color: var(--text-faint); transition: transform .18s cubic-bezier(.2,.8,.2,1); }
+.pdfr-chevron svg { width: 16px; height: 16px; }
+.pdfr-opens:hover .pdfr-chevron { color: var(--text-normal); }
+.pdfr-opens[aria-expanded='true'] .pdfr-chevron { transform: rotate(180deg); }
+.pdfr-files { display: flex; gap: 2px; margin-inline-start: -8px; }
+.pdfr-export .pdfr-files button { height: 32px; padding: 0 12px; border: 0; border-radius: 8px; background: none; box-shadow: none; font: inherit; color: var(--text-muted); cursor: pointer; }
+.pdfr-export .pdfr-files button:hover { color: var(--text-normal); }
+.pdfr-export .pdfr-files button[aria-checked='true'] { color: var(--text-normal); background: color-mix(in srgb, var(--text-normal) 8%, transparent); }
+.pdfr-field > span.pdfr-plain { padding: 0 4px; color: var(--text-normal); }
+.pdfr-checks { max-height: clamp(110px, calc(85vh - 440px), 260px); overflow-y: auto; padding: 2px 0 8px; }
+.pdfr-check { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 14px; align-items: center; padding: 8px 2px 8px 100px; }
+.pdfr-check + .pdfr-check { border-top: 1px solid color-mix(in srgb, var(--background-modifier-border) 55%, transparent); }
+.pdfr-check b { display: block; font: 400 14px/1.4 var(--font-text); overflow-wrap: anywhere; }
+.pdfr-check small { display: block; font-size: 13px; line-height: 1.4; color: var(--text-muted); overflow-wrap: anywhere; }
+.pdfr-export .pdfr-check button, .pdfr-export .pdfr-install button { height: 34px; padding: 0 12px; border: 0; border-radius: 9px; background: none; box-shadow: 0 0 0 1px var(--background-modifier-border); font: inherit; color: inherit; cursor: pointer; }
+.pdfr-export .pdfr-check button:hover, .pdfr-export .pdfr-install button:hover { background: var(--background-modifier-hover); }
+.pdfr-export :is(button.pdfr-opens, .pdfr-files button, .pdfr-check button, .pdfr-install button):focus-visible { outline: 2px solid var(--background-modifier-border-focus); outline-offset: 1px; }
+.pdfr-export .pdfr-foot { margin-top: 10px; }
+/* Looking for a style: the rows give way, the sheet stays. */
+.pdfr-export input.pdfr-style-find { width: 100%; height: 44px; padding: 0 15px; border: 0; border-radius: 12px; background: none; box-shadow: 0 0 0 1px var(--background-modifier-border); font: inherit; color: inherit; }
+.pdfr-export input.pdfr-style-find:focus { box-shadow: 0 0 0 1.5px var(--background-modifier-border-focus); }
+.pdfr-styles { height: 186px; margin: 8px 0 0; overflow-y: auto; }
+.pdfr-export .pdfr-styles button { display: flex; align-items: center; gap: 14px; width: 100%; height: auto; min-height: 37px; padding: 6px 15px; border: 0; border-radius: 10px; background: none; box-shadow: none; font: inherit; color: inherit; text-align: start; white-space: normal; cursor: pointer; }
+.pdfr-export .pdfr-styles button span { flex: 1; min-width: 0; }
+.pdfr-styles small { font-size: 13px; color: var(--text-muted); white-space: nowrap; }
+.pdfr-export .pdfr-styles button.is-at { background: var(--background-modifier-hover); }
+.pdfr-styles p { margin: 0; padding: 10px 15px; color: var(--text-muted); }
+.pdfr-install { display: flex; align-items: center; gap: 10px; height: 46px; margin: 14px 0 4px; padding: 0 6px 0 15px; border-radius: 12px; box-shadow: 0 0 0 1px var(--background-modifier-border); }
+.pdfr-install span { flex: 1; font-family: var(--font-monospace); user-select: text; }
+.pdfr-exported b, .pdfr-exported small { display: block; }
+.pdfr-exported b { font-weight: 500; }
+.pdfr-exported small { font-size: 13px; color: var(--text-muted); overflow-wrap: anywhere; }
+.pdfr-exported div { display: flex; gap: 4px; margin: 6px 0 0 -10px; }
+.pdfr-exported button { height: 34px; padding: 0 10px; border: 0; border-radius: 8px; background: none; box-shadow: none; font: inherit; color: var(--vault-teal, var(--text-accent)); cursor: pointer; }
+.pdfr-exported button:hover { background: var(--background-modifier-hover); }
+/* References suggested while you write. */
+.suggestion-item.pdfr-cite b { display: block; font: 400 15px/1.4 var(--font-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.suggestion-item.pdfr-cite small { font-size: 13px; color: var(--text-muted); }
+@media (max-width: 560px) { .pdfr-check { padding-inline-start: 0; } }
+@media (prefers-reduced-motion: reduce) { .pdfr-sample, .pdfr-chevron { transition: none; } .pdfr-sample.is-new :is(.citation, .csl-entry) { animation: none; } }
+
 /* Obsidian lets a text field have what a long description leaves over. */
 body:not(.is-mobile) .setting-item .setting-item-control input.pdfr-path { flex: none; width: min(300px, 40vw); }
 body:not(.is-mobile) .setting-item .setting-item-control:has(> input.pdfr-path) { flex: none; }

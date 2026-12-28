@@ -1,5 +1,5 @@
 /** The reader: pages below each other, cut and sized for reading. It draws only what you are near. */
-import { FileView, Notice, Scope, type Menu, type TFile, type WorkspaceLeaf } from 'obsidian';
+import { FileView, Notice, Platform, Scope, type Menu, type TFile, type WorkspaceLeaf } from 'obsidian';
 import { letterHeight } from '../core/pdf-ink.ts';
 import { bodySize, column, facing, pageWidth, spread, textLeft } from '../core/pdf-layout.ts';
 import { printed, type Printed } from '../core/pdf-pages.ts';
@@ -21,6 +21,8 @@ import { corners, Selecting } from './select.ts';
 import { Search, type Hit } from './search.ts';
 import { Spine, type Mark } from './spine.ts';
 import { Panel, type PanelState } from './panel.ts';
+import type { Keys, Row } from '../core/keys.ts';
+import { Reminder } from '../shared/reminder.ts';
 
 
 export const VIEW = 'literature-reader';
@@ -61,6 +63,8 @@ export interface Host {
   chapter(view: ReaderView, title: string): void;
   /** Takes back the last mark. */
   undoMark(view: ReaderView): void;
+  /** Whether there is one to take back. */
+  canUndo?(view: ReaderView): boolean;
   /** A click on a highlight. */
   edit(view: ReaderView, mark: string): void;
   /** Tesseract's text of a PDF, before anything is shown of it. */
@@ -120,12 +124,14 @@ export class ReaderView extends FileView {
   private under: Picked | null = null;
   private zoom: { page: number; x0: number; x1: number } | null = null;
   private pointer: { x: number; y: number } | null = null;
+  private readonly reminder = new Reminder({ prefix: 'pdfr', home: () => this.containerEl, keys: () => this.keys() });
 
   constructor(leaf: WorkspaceLeaf, host: Host) {
     super(leaf);
     this.host = host;
     this.navigation = true;
     this.scope = new Scope(this.app.scope);
+    this.scope.register(null, null, (e) => (this.reminder.key(e) ? false : undefined)); // first: while the list is open, Escape is its
     for (const k of ['+', '=']) this.key(k, () => this.larger(1));
     this.key('-', () => this.larger(-1));
     this.key('z', () => this.fitColumn());
@@ -161,6 +167,23 @@ export class ReaderView extends FileView {
     this.addAction('panel-left', 'Contents and pages', () => this.togglePanel());
     this.addAction('search', 'Search in this PDF', () => (this.field ? this.unfind() : this.find()));
     this.registerEvent(this.app.workspace.on('css-change', () => this.onResize()));
+    if (!Platform.isMobile) this.reminder.adopt(this.addAction('command', 'Keyboard shortcuts', () => {})); // last: Obsidian puts it before the others
+  }
+
+  /** The keyboard reminder: what the keys do at this moment. While the pen is open its keys stand alone, though the page's go on working. */
+  private keys(): Keys {
+    if (!this.doc) return [];
+    const at = this.contentEl.ownerDocument.activeElement, copy: Row[] = this.pick?.kind === 'text' ? [['Copy the text', 'Mod+c']] : [];
+    if (this.field?.contains(at)) return [[['Next', 'Enter'], ['The one before', 'Shift+Enter']], [['Close', 'Escape']]];
+    if (this.pen) {
+      const [marks, does, close] = this.pen.keys(), writes = !!at?.closest?.(TYPING);
+      return writes ? [marks, does, close] : [marks, [...does, ...copy, ...(copy.length && !this.pen.held() ? [['Extend the selection', '~Shift+click']] as Row[] : [])], close];
+    }
+    return [
+      [['Contents and pages', 't'], ['Search', 'Mod+f'], ['Fit the column', 'z'], ['Smaller, larger', '-', '+']],
+      [['New concept note', 'n'], ['Mark a picture', '~Alt+drag']],
+      [...(this.host.canUndo?.(this) ? [['Undo', 'Mod+z']] as Row[] : []), ...(this.field ? [['Close the search', 'Escape']] as Row[] : this.zoom ? [['The whole page', 'Escape']] as Row[] : [])],
+    ];
   }
 
   /** A plain key, except while you type in a field of the reader. */
@@ -214,6 +237,7 @@ export class ReaderView extends FileView {
   }
 
   async onUnloadFile(): Promise<void> {
+    this.reminder.close();
     this.turn++;
     this.wanted = false;
     this.moving++;

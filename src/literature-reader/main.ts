@@ -23,7 +23,9 @@ import type { Span } from '../core/pdf-text.ts';
 import { locator, printed, type Printed } from '../core/pdf-pages.ts';
 import { Adding, Unanswered, WHICH, WhichView } from './add.ts';
 import { Bibliography } from './bibliography.ts';
+import { CiteSuggest } from './cite.ts';
 import { Doc, fingerprint, missing } from './engine.ts';
+import { Exporting, type Exported } from './export.ts';
 import { show } from './fly.ts';
 import { Comments } from './comments.ts';
 import { Foot } from './foot.ts';
@@ -63,7 +65,7 @@ export interface Waiting { pdf: string; picked: Picked; color: string; concepts?
 type Rect = [number, number, number, number];
 interface Source { label(page: number): Printed; quote: string; quoted?: number[]; /** For each part of a passage on a scan: the box around it. */ rects?: (Rect | undefined)[]; rect?: Rect; picture?: Promise<ArrayBuffer> }
 /** `panel`: the contents and pictures beside the page, the same for all PDFs. `notes`: the note you chose for a PDF that several name. `size` is the reading size for all PDFs, 1 = like the note's text; `files` goes by fingerprint; `folded`: notes whose properties were folded once; `color`: the type you used last. */
-export interface Saved { settings?: Partial<Settings>; size?: number; files?: Record<string, Reading>; waiting?: Waiting[]; notes?: Record<string, string>; folded?: string[]; color?: string; panel?: PanelState; /** Properties you left empty, by the path of their note: they are not asked for again. */ left?: Record<string, string[]>; /** What an abbreviation stands for, by the fingerprint of the PDF that has it. */ short?: Record<string, Record<string, string>> }
+export interface Saved { settings?: Partial<Settings>; size?: number; files?: Record<string, Reading>; waiting?: Waiting[]; notes?: Record<string, string>; folded?: string[]; color?: string; panel?: PanelState; /** The style, the file and the folder of your last export. */ export?: Exported; /** Properties you left empty, by the path of their note: they are not asked for again. */ left?: Record<string, string[]>; /** What an abbreviation stands for, by the fingerprint of the PDF that has it. */ short?: Record<string, Record<string, string>> }
 
 /** The kind of tab this was until 2026-12-25; one may still be open under that name. */
 const OLD = 'pdf-reader';
@@ -86,6 +88,8 @@ export default class LiteratureReaderPlugin extends Plugin {
   comments!: Comments;
   peek!: Peek;
   scans!: Scans;
+  /** Not on a phone. */
+  exporting: Exporting | null = null;
   maker!: Maker;
   sitting!: Sitting;
   private taken = false;
@@ -148,6 +152,11 @@ export default class LiteratureReaderPlugin extends Plugin {
       } });
     };
     this.addCommand({ id: 'add-pdf', name: 'Add a PDF', callback: () => this.adding.pick() });
+    this.addCommand({ id: 'add-pdf-here', name: 'Add a PDF to this note', checkCallback: (checking) => {
+      const note = this.app.workspace.getActiveFile(), is = note?.extension === 'md' && this.library.holds(note.path) && !this.pairs.pdfOf(note);
+      if (is && !checking) this.adding.pickFor(note);
+      return is;
+    } });
     this.addCommand({ id: 'read-this-pdf', name: 'Read this PDF', checkCallback: (checking) => {
       const leaf = this.app.workspace.getMostRecentLeaf(), note = this.app.workspace.getActiveFile(), pdf = (this.taken || Platform.isMobile) && note?.extension === 'md' ? this.pairs.pdfOf(note) : null;
       if (pdf && !checking) void this.pairs.read(pdf, leaf);
@@ -189,6 +198,14 @@ export default class LiteratureReaderPlugin extends Plugin {
     this.addCommand({ id: 'make-this-note', name: 'Make this note', checkCallback: (checking) => this.makeHere(checking) });
     this.addCommand({ id: 'complete-notes', name: 'Complete the notes of this book', checkCallback: (checking) => this.sitting.here(checking) });
     this.addCommand({ id: 'bibliography', name: 'Write the bibliography', callback: () => void this.bibliography.now() });
+    this.addCommand({ id: 'export-article', name: 'Export article', checkCallback: (checking) => {
+      const note = this.app.workspace.getActiveFile(), is = !!this.exporting && note?.extension === 'md';
+      if (is && !checking) this.exporting!.open(note);
+      return is;
+    } });
+    // The menu of the note itself and of its name in the files, not that of a link to it.
+    this.registerEvent(this.app.workspace.on('file-menu', (m, f, source) => { const note = this.app.vault.getFileByPath(f.path); if (this.exporting && note?.extension === 'md' && !source.startsWith('link')) m.addItem((i) => i.setTitle('Export article').setIcon('file-output').setSection('action').onClick(() => this.exporting!.open(note))); }));
+    if (!Platform.isMobile) this.registerEditorSuggest(new CiteSuggest(this.app, () => this.bibliography.entries(), () => !this.othersCite()));
     this.addRibbonIcon('book-plus', 'Add a book or paper', () => this.adding.window());
     this.registerEditorExtension(quietHeading() as Extension);
     this.registerMarkdownPostProcessor((el) => quietRendered(el));
@@ -212,6 +229,7 @@ export default class LiteratureReaderPlugin extends Plugin {
     this.bibliography = new Bibliography(this.app, this.library, () => this.prefs().bibliography);
     this.pairs = new Pairs(this.app, () => this.prefs().noteSide, () => this.library.folder);
     this.adding = new Adding(this.app, this.pairs, this.writer, this.library);
+    if (!Platform.isMobile) this.exporting = new Exporting(this.app, { library: this.library, pairs: this.pairs, bibliography: this.bibliography, writer: this.writer, adding: this.adding, saved: () => this.data.export ?? {}, keep: (e) => { this.data.export = e; this.save(); } });
     this.heads = new Heads(this.app, this);
     this.foot = new Foot(this.app, this);
     this.maker = new Maker(this.app, () => this.prefs());
@@ -239,6 +257,8 @@ export default class LiteratureReaderPlugin extends Plugin {
     listen(document);
     this.registerEvent(this.app.workspace.on('window-open', (_w, win) => listen(win.document)));
   }
+  /** The plugin Reference List suggests keys itself, and is asked to. Two lists would lie over each other. */
+  private othersCite(): boolean { return !!(this.app as unknown as { plugins?: { plugins?: Record<string, { settings?: { enableCiteKeyCompletion?: boolean } } | undefined> } }).plugins?.plugins?.['obsidian-pandoc-reference-list']?.settings?.enableCiteKeyCompletion; }
   /** Only what was changed on this device; the rest stays as another device saved it. */
   private file = new SharedFile(() => this.loadData(), (d) => this.saveData(d));
   /** Obsidian: data.json came from another device. Open tabs hold parts of `data`, so those are changed, not replaced. */
@@ -248,7 +268,7 @@ export default class LiteratureReaderPlugin extends Plugin {
   }
   private take(next: Saved): void {
     const now = this.data, files = now.files ??= {}, said = (w: Waiting): string => JSON.stringify({ ...w, written: undefined });
-    Object.assign(now, { settings: next.settings, size: next.size, folded: next.folded, left: next.left, short: next.short, panel: next.panel });
+    Object.assign(now, { settings: next.settings, size: next.size, folded: next.folded, left: next.left, short: next.short, panel: next.panel, export: next.export });
     for (const [k, r] of Object.entries(next.files ?? {})) {
       const f = (files[k] ??= r) as unknown as Record<string, unknown>;
       for (const x of Object.keys(f)) if (!(x in r)) delete f[x];
@@ -601,6 +621,7 @@ export default class LiteratureReaderPlugin extends Plugin {
   private stays(pdf: TFile, note: TFile): void { this.did(pdf, { undo: async () => { new Notice(`The note ${note.basename} stays: Cmd+Z here takes back highlights, your words and kept words. Once more takes back the one before.`, 8000); } }); }
 
   /** Cmd+Z on the page: the last thing you did goes, after it the one before. What you have worked on since is your. */
+  canUndo(v: ReaderView): boolean { return !!v.file && !!this.made.get(v.file)?.length; }
   undoMark(v: ReaderView): void {
     const pdf = v.file;
     if (!pdf) return;

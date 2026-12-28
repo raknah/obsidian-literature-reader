@@ -191,11 +191,52 @@ test('a paper without a PDF: a literature note; two of the same key do not meet'
   const s = start({ [DOI]: csl('A common anomaly across mouse models') }, { 'books/Other.md': '---\nid: noel2025common\ntitle: "Common ground"\n---\n' }), hits: any[] = []; await s.p.library.search('common anomaly mouse models', (w: any[]) => { hits.splice(0, 9, ...w); });
   assert.equal(hits.length, 1); assert.equal((await s.p.adding.addWork(hits[0])).path, 'lit/@noel2025commonb.md'); assert.doesNotMatch(s.app.text('lit/@noel2025commonb.md'), /PDF|pdf/);
 });
+// ---- a work and its PDF
+const OWN = `---\ntitle: A common anomaly across mouse models\nid: noel2025common\nDOI: ${DOI}\n---\n\nHis words.\n`, AT = 'files/papers/noel2025common/noel2025common.pdf';
+const shown = (s: any): any => s.app.leaves.find((l: any) => l.view.type === 'literature-reader')?.view.file.path;
+/** A file that lies in the vault with these bytes. */
+const lies = (s: any, path: string, bytes: string): void => { const b = new TextEncoder().encode(bytes); s.app.all.get(path).bytes = b.buffer; s.app.file(path).stat.size = b.length; };
+const work = { key: '', type: 'article-journal', title: 'A common anomaly across mouse models', authors: [], year: '2025', id: DOI, csl: null };
+test('a DOI and its PDF together: one note with the PDF under its key, side by side, and nothing is asked', async () => {
+  lib.text = (n) => (n === 1 ? PAPER : 'text'); const s = start({ [DOI]: csl('A common anomaly across mouse models') });
+  const n = await s.p.adding.addWork(work, await s.p.adding.ready(file('s41593.pdf'))); await rest(10);
+  assert.deepEqual(s.paths(), [AT, 'lit/@noel2025common.md']); assert.match(s.app.text(n.path), /\npdf: "\[\[noel2025common\.pdf\]\]"\n[\s\S]*# \[\[noel2025common\.pdf\|PDF\]\]/);
+  assert.ok(s.note(n.path)); assert.equal(shown(s), AT); assert.equal(s.which(), undefined); assert.equal(s.p.pairs.noteOf(s.app.file(AT)), n); assert.deepEqual(notices, []);
+});
+test('the PDF comes later: only the property is written, the file has the citekey, and it opens beside the note', async () => {
+  lib.text = (n) => (n === 1 ? PAPER : 'text'); const s = start({}, { 'lit/@noel2025common.md': OWN }), n = s.app.file('lit/@noel2025common.md'); s.app.show(n.path);
+  s.p.adding.fromDisk = (then: any) => then(file('download (3).pdf')); s.p.adding.pickFor(n); await rest(20);
+  assert.deepEqual(s.paths(), [AT, n.path]); assert.equal(s.note(n.path).editor.getValue(), OWN.replace('\n---\n\nHis', '\npdf: "[[noel2025common.pdf]]"\n---\n\nHis'));
+  assert.equal(shown(s), AT); assert.equal(s.which(), undefined); assert.equal(sent.length, 0); assert.deepEqual(notices, []);
+  s.app.all.get(n.path).text = s.note(n.path).editor.getValue(); // saved
+  assert.equal(s.p.pairs.pdfOf(n), s.app.file(AT)); s.p.adding.pickFor(n); await rest(20); assert.deepEqual(s.paths(), [AT, n.path]); assert.match(notices.join(), /already has its PDF/);
+});
+test('a DOI you have a note for, and its PDF: the note gets it, no second note', async () => {
+  lib.text = () => PAPER; const s = start({ [DOI]: csl('A common anomaly across mouse models') }, { 'lit/@noel2025common.md': OWN });
+  await s.p.adding.addWork(work, await s.p.adding.ready(file('x.pdf'))); await rest(10); assert.deepEqual(s.paths(), [AT, 'lit/@noel2025common.md']); assert.match(s.app.text('lit/@noel2025common.md'), /pdf: "\[\[noel2025common\.pdf\]\]"[\s\S]*His words\./);
+});
+test('a PDF that does not name the work is added, and you are told; one without text is not judged', async () => {
+  lib.text = () => 'Lamps and their history'; const s = start({}, { 'lit/@noel2025common.md': OWN }), n = s.app.file('lit/@noel2025common.md');
+  await s.p.adding.attach(n, await s.p.adding.ready(file('lamps.pdf'))); assert.match(notices.join(), /lamps\.pdf was added, but its first pages do not name “A common anomaly/); assert.ok(s.p.pairs.pdfOf(n));
+  notices.length = 0; lib.text = () => ''; const b = start({}, { 'lit/@noel2025common.md': OWN }); await b.p.adding.attach(b.app.file('lit/@noel2025common.md'), await b.p.adding.ready(file('scan.pdf'))); assert.deepEqual(notices, []);
+});
+test('nothing is copied or changed: no PDF, the PDF of another note, a note whose pdf leads nowhere', async () => {
+  lib.text = () => PAPER; const other = '---\ntitle: Other\npdf: "[[o.pdf]]"\n---\n', lost = OWN.replace('id:', 'pdf: "[[gone.pdf]]"\nid:');
+  const s = start({ [DOI]: csl('A common anomaly across mouse models') }, { 'lit/@a.md': OWN, 'lit/@o.md': other, 'files/papers/o.pdf': '%PDF-1.7 same', 'lit/@lost.md': lost }), all = s.paths(), a = s.app.file('lit/@a.md'); lies(s, 'files/papers/o.pdf', '%PDF-1.7 same');
+  assert.equal(await s.p.adding.ready(file('a.pdf', 'text')), null); assert.match(notices.splice(0).join(), /is not a PDF/);
+  await s.p.adding.attach(a, await s.p.adding.ready(file('again.pdf', '%PDF-1.7 same'))); assert.match(notices.splice(0).join(), /as the PDF of @o/);
+  await s.p.adding.attach(s.app.file('lit/@lost.md'), await s.p.adding.ready(file('new.pdf'))); assert.match(notices.splice(0).join(), /pdf of @lost is not empty/);
+  assert.deepEqual(s.paths(), all); assert.equal(s.app.text('lit/@a.md'), OWN); assert.equal(s.app.text('lit/@o.md'), other); assert.equal(s.app.text('lit/@lost.md'), lost);
+});
+test('the same file lies in the vault without a note: that one is used, not a copy; two presses attach once', async () => {
+  lib.text = () => PAPER; const s = start({}, { 'lit/@noel2025common.md': OWN, 'inbox/x.pdf': '%PDF-1.7 same' }), n = s.app.file('lit/@noel2025common.md'); lies(s, 'inbox/x.pdf', '%PDF-1.7 same'); const r = await s.p.adding.ready(file('x.pdf', '%PDF-1.7 same'));
+  await Promise.all([s.p.adding.attach(n, r), s.p.adding.attach(n, r)]); assert.deepEqual(s.paths(), ['inbox/x.pdf', n.path]); assert.equal(s.p.pairs.pdfOf(n), s.app.file('inbox/x.pdf'));
+});
 test('the papers answer first: they wait a little, or Enter takes a review of the book; what is on screen never moves', async () => {
   shelf = [BREATH]; papers = [{ DOI, title: ['Breath by Nestor, a review'], type: 'journal-article' }]; const s = start(), old = obsidian.requestUrl, slow = (ms: number): void => { obsidian.requestUrl = async (o: any) => { if (o.url.includes('openlibrary.org/search')) await rest(ms); return old(o); }; };
   const run = async (): Promise<string[][]> => { const got: string[][] = []; await s.p.library.search('breath nestor', (w: any[]) => got.push(w.map((x) => x.title))); return JSON.parse(JSON.stringify(got)); };
   slow(30); assert.deepEqual(await run(), [['Breath'], ['Breath', 'Breath by Nestor, a review']]);
-  s.p.library.wait = 10; assert.deepEqual(await run(), [['Breath by Nestor, a review'], ['Breath by Nestor, a review', 'Breath']]);
+  slow(400); s.p.library.wait = 10; assert.deepEqual(await run(), [['Breath by Nestor, a review'], ['Breath by Nestor, a review', 'Breath']]);
 });
 test('one catalogue is down: the other one still answers; both down: you are told', async () => {
   shelf = [BREATH]; const s = start(), old = obsidian.requestUrl, got: any[] = []; obsidian.requestUrl = async (o: any) => { if (o.url.includes('crossref')) throw new Error('net'); return old(o); };
@@ -217,4 +258,21 @@ test('the bibliography: every note with a title and a key, a book of before with
   Object.assign(s.app.vault.adapter, { exists: async (p: string) => p in disk || p === 'files', read: async (p: string) => disk[p], write: async (p: string, t: string) => { disk[p] = t; writes.push(p); } }); s.p.prefs = () => ({ ...PLACES, bibliography: 'files/b.json' });
   await s.p.bibliography.update(); await s.p.bibliography.update(); assert.deepEqual(writes, ['files/b.json']); assert.deepEqual(JSON.parse(disk['files/b.json']).map((e: any) => [e.id, e.type, e.obsidianPath]), [['a', 'document', 'books/A.md'], ['b', 'article-journal', 'lit/@b.md'], ['nestor2020breath', 'book', 'books/Breath.md']]);
   s.app.vault.getMarkdownFiles = () => []; await s.p.bibliography.update(); assert.equal(writes.length, 1);
+});
+
+/** Find it, for a key that is cited: what the window was given, and whether it is closed. */
+function seek(s: any): any { const w: any = {}; s.p.adding.seek = (heading: string, o: any) => { Object.assign(w, o, { heading, shut: false }); return () => { w.shut = true; }; }; return w; }
+test('a cited key with an empty note: the work you find is filled in, and the key stays', async () => {
+  const s = start({ [DOI]: csl('A common anomaly') }, { 'lit/@noel2025x.md': '---\ntitle:\n---\nMine\n' }), w = seek(s); s.p.adding.cited('noel2025x', s.app.file('lit/@noel2025x.md'));
+  s.p.library.search = async (_q: string, show: any) => show([{ title: 'B', year: '2024', authors: [] }, { title: 'A', year: '2025', authors: ['J. Noel'] }]); let order: string[] = []; await w.search('x', (l: any) => { order = l.map((x: any) => x.title); }); assert.deepEqual(order, ['A', 'B']);
+  assert.equal(w.words, 'noel 2025'); assert.equal(w.now, true); w.onWork({ id: DOI, title: 'A common anomaly', authors: [], year: '2025', csl: null, key: 'noel2025common' }); await rest(10);
+  const t = s.app.text('lit/@noel2025x.md'); assert.match(t, /id: "noel2025x"/); assert.match(t, /A common anomaly/); assert.match(t, /Mine/); assert.equal(w.shut, true); assert.deepEqual(s.paths(), ['lit/@noel2025x.md']);
+});
+test('a cited key without a note: one is made under that key; a work you have already is not made twice', async () => {
+  const s = start({ [DOI]: csl('A common anomaly') }), w = seek(s), work = { id: DOI, title: 'A common anomaly', authors: [], year: '2025', csl: null, key: 'noel2025common' }; s.p.adding.cited('noel2025x', null); w.onWork(work); await rest(10);
+  assert.deepEqual(s.paths(), ['lit/@noel2025x.md']); assert.match(s.app.text('lit/@noel2025x.md'), /noel2025x/); s.p.adding.cited('other', null); w.onWork(work); await rest(10); assert.deepEqual(s.paths(), ['lit/@noel2025x.md']); assert.match(notices.join(), /@noel2025x is the note of this work already/);
+});
+test('a cited key, filled in by hand', async () => {
+  const s = start({}, { 'lit/@stub.md': '---\ntitle:\n---\n' }), w = seek(s); s.p.adding.cited('stub', s.app.file('lit/@stub.md')); w.onHand(); assert.equal(w.shut, true); assert.equal(s.forms[0].heading, 'Edit the reference');
+  s.p.adding.cited('gone1999', null); w.onHand(); assert.equal(s.forms[1].heading, 'New reference'); await s.forms[1].save({ type: 'article-journal', title: 'By hand', author: [{ family: 'A', given: 'B' }] }); assert.ok(s.paths().includes('lit/@gone1999.md'));
 });

@@ -29,14 +29,17 @@ export class El {
   setText(t: string) { for (const c of this.children) c.parent = null; this.children = []; this.text = t; }
   empty() { for (const c of this.children) { c.parent = null; } if (doc.activeElement && !doc.activeElement.isConnected) doc.activeElement.blur(); /* as Chrome may */ this.children = []; this.text = ''; }
   setAttr(k: string, v: string) { this.attrs[k] = v; } setAttrs(o: Record<string, string>) { Object.assign(this.attrs, o); }
+  removeAttribute(k: string) { delete this.attrs[k]; }
   getAttribute(k: string) { return this.attrs[k] ?? null; }
   addClass(...c: string[]) { this.cls = [...new Set([...this.cls.split(' '), ...c])].filter(Boolean).join(' '); }
+  addClasses(c: string[]) { this.addClass(...c); } removeClasses(c: string[]) { this.removeClass(...c); }
   removeClass(...c: string[]) { this.cls = this.cls.split(' ').filter((x) => !c.includes(x)).join(' '); }
   toggleClass(c: string, on: boolean) { if (on) this.addClass(c); else this.removeClass(c); }
   hasClass(c: string) { return this.cls.split(' ').includes(c); }
   addEventListener(t: string, f: (e: any) => void) { (this.on[t] ??= []).push(f); }
   removeEventListener() {}
   fire(t: string, e: any = {}) { const ev = { target: this, preventDefault() {}, stopPropagation() {}, ...e }; this[`on${t}`]?.(ev); for (const f of this.on[t] ?? []) f(ev); }
+  click() { if (!this.disabled) this.fire('click'); }
   focus() { doc.activeElement = this; } blur() { if (doc.activeElement === this) { doc.activeElement = null; this.fire('blur'); this.fire('change'); } }
   /** As large as the test says, or as the element around it. */
   get clientWidth(): number { return this.wide ?? this.parent?.clientWidth ?? 0; } set clientWidth(v: number) { this.wide = v; }
@@ -105,19 +108,21 @@ class Setting {
     f(b); return this;
   }
 }
-class Component { load() {} unload() {} register() {} registerEvent() {} registerInterval() {} registerEditorExtension() {} registerMarkdownPostProcessor() {} registerDomEvent(el: El, t: string, f: (e: any) => void) { el.addEventListener?.(t, f); } addChild(c: unknown) { return c; } removeChild() {} }
+class Component { load() {} unload() {} register() {} registerEvent() {} registerInterval() {} registerEditorExtension() {} registerEditorSuggest() {} registerMarkdownPostProcessor() {} registerDomEvent(el: El, t: string, f: (e: any) => void) { el.addEventListener?.(t, f); } addChild(c: unknown) { return c; } removeChild() {} }
 class Modal extends Component { setTitle() {} app: any; contentEl = page(); titleEl = page(); modalEl = page(); constructor(app: any) { super(); this.app = app; } shut = false; open() { (this as any).onOpen?.(); } close() { this.shut = true; (this as any).onClose?.(); } }
 class SuggestModal extends Modal { setPlaceholder() {} setInstructions() {} getSuggestions(_q: string): any { return []; } choose(q: string, i = 0): any { const x = this.getSuggestions(q)[i]; (this as any).onChooseSuggestion(x, {}); return x; } }
 class Plugin extends Component { app: any; manifest = { id: 'x', name: 'X' }; constructor(app: any) { super(); this.app = app; }
   registerView() {} addRibbonIcon() {} addCommand() {} addSettingTab() {} addStatusBarItem() { return new El(); } async loadData() { return null; } async saveData() {} }
-class ItemView extends Component { addAction() {} async onOpen() {} app: any; leaf: any; contentEl = page(); containerEl = page(); constructor(leaf: any) { super(); this.leaf = leaf; this.app = leaf?.app; } async setState() {} getState() { return {}; } }
+/** As much of it as a list of suggestions leans on. */
+class EditorSuggest { app: any; context: any = null; constructor(app: any) { this.app = app; } setInstructions() {} close() {} }
+class ItemView extends Component { addAction(icon: string, title: string, act: (e: any) => void) { const b = this.containerEl.createEl('button', { attr: { 'aria-label': title } }); b.icon = icon; b.onclick = act; return b; } async onOpen() {} app: any; leaf: any; contentEl = page(); containerEl = page(); constructor(leaf: any) { super(); this.leaf = leaf; this.app = leaf?.app; } async setState() {} getState() { return {}; } }
 export class TFile { path: string; name: string; basename: string; extension: string; parent: { path: string }; stat = { size: 1 };
   constructor(path = '') { this.path = path; this.name = path.split('/').pop()!; this.basename = this.name.replace(/\.[^.]*$/, ''); this.extension = this.name.split('.').pop()!; this.parent = { path: path.split('/').slice(0, -1).join('/') }; } }
 export class FileSystemAdapter { base: string; constructor(base = '') { this.base = base; } getBasePath() { return this.base; } }
 class Notice { constructor(t: string) { notices.push(String(t)); } }
 
-export const obsidian: Record<string, any> = { requireApiVersion: () => true, Platform: { isMacOS: true, isMobile: false } as Record<string, boolean>, Component, Modal, SuggestModal, Plugin, ItemView, FileView: ItemView, TextFileView: ItemView, PluginSettingTab: class extends Component { app: any; containerEl = page(); constructor(app: any) { super(); this.app = app; } hide() {} }, Setting, Notice, TFile, TAbstractFile: TFile, TFolder: class TFolder {}, FileSystemAdapter, Menu: Component, Scope: class { keys: { mods: string[]; key: string; fn: (e: any) => unknown }[] = []; register(mods: string[], key: string, fn: (e: any) => unknown) { this.keys.push({ mods, key, fn }); } unregister() {} },
-  setIcon() {}, loadPdfJs: async () => ({}), getLinkpath: (l: string) => l.split('|')[0].split('#')[0], normalizePath: (p: string) => p.replace(/\/+/g, '/').replace(/^\/|\/$/g, ''), debounce: (f: unknown) => f, requestUrl: async () => ({ status: 500, headers: {} }), parseYaml: (t: string) => Object.fromEntries(t.split('\n').filter((l) => /^[\w()-]+:/.test(l)).map((l) => { const i = l.indexOf(':'); return [l.slice(0, i), l.slice(i + 1).trim().replace(/^"|"$/g, '')]; })), getFrontMatterInfo: () => ({ contentStart: 0 }), MarkdownRenderer: { async render() {} } };
+export const obsidian: Record<string, any> = { requireApiVersion: () => true, EditorSuggest, sanitizeHTMLToDom: (html: string) => new El('fragment', { text: html }), Platform: { isMacOS: true, isMobile: false } as Record<string, boolean>, Component, Modal, SuggestModal, Plugin, ItemView, FileView: ItemView, TextFileView: ItemView, PluginSettingTab: class extends Component { app: any; containerEl = page(); constructor(app: any) { super(); this.app = app; } hide() {} }, Setting, Notice, TFile, TAbstractFile: TFile, TFolder: class TFolder {}, FileSystemAdapter, Menu: Component, Scope: class { keys: { mods: string[]; key: string; fn: (e: any) => unknown }[] = []; register(mods: string[], key: string, fn: (e: any) => unknown) { const k = { mods: mods ?? ['any'], key, fn }; this.keys.push(k); return k; } unregister(k: any) { this.keys = this.keys.filter((x) => x !== k); } },
+  setIcon() {}, loadPdfJs: async () => ({}), getLinkpath: (l: string) => l.split('|')[0].split('#')[0], normalizePath: (p: string) => p.replace(/\/+/g, '/').replace(/^\/|\/$/g, ''), debounce: (f: unknown) => f, requestUrl: async () => ({ status: 500, headers: {} }), parseYaml: (t: string) => Object.fromEntries(t.split('\n').filter((l) => /^[\w()-]+:/.test(l)).map((l) => { const i = l.indexOf(':'); return [l.slice(0, i), l.slice(i + 1).trim().replace(/^"|"$/g, '')]; })), getFrontMatterInfo: (t: string) => { const m = /^---\n([\s\S]*?)\n---/.exec(t); return { exists: !!m, frontmatter: m?.[1] ?? '', contentStart: m ? m[0].length + 1 : 0 }; }, MarkdownRenderer: { async render() {} } };
 
 /** The exports of one source file, run against the stubs. */
 export function adapter<T = Record<string, any>>(file: string): T {

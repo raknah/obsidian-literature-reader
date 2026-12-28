@@ -63,7 +63,7 @@ test('the properties are folded once; if you unfold them they stay so', async ()
 });
 test('a book without a PDF has its title and nothing to read; notes that are no literature stay as they are', async () => {
   const s = start(), b = s.show('lit/@book.md'), o = s.show('other.md'), e = s.show('lit/@empty.md'); await s.draw();
-  assert.equal(s.say(b), 'Yoga|1936'); assert.deepEqual([s.head(o), s.head(e)], [null, null]); assert.deepEqual([o.folds, e.folds], [[], []]);
+  assert.equal(s.say(b), 'Yoga|1936|Add PDF'); assert.deepEqual([s.head(o), s.head(e)], [null, null]); assert.deepEqual([o.folds, e.folds], [[], []]);
 });
 test('another note in the same tab, the setting, and the end of the plugin take it away', async () => {
   const s = start(), v = s.show('lit/@paper.md'); await s.draw(); v.file = s.app.file('other.md'); v.editor.text = 'x'; await s.draw(); assert.equal(s.head(v), null); assert.equal(v.contentEl.hasClass('pdfr-note'), false);
@@ -83,11 +83,15 @@ test('the reader keeps for the note which file it was, how long, and the page yo
 
 test('a note named as its work has its title once: Obsidian\'s own, which you can still edit', async () => {
   const s = start(); await s.app.vault.create('books/Yoga.md', '---\ntitle: Yoga\nauthor(s): "[[Mircea Eliade]]"\nyear: 1936\n---\n'); const v = s.show('books/Yoga.md'); await s.draw();
-  assert.ok(v.contentEl.hasClass('pdfr-named')); assert.equal(s.say(v), 'Mircea Eliade|1936|1 name without a note'); assert.equal(v.sizer.children[0].cls, 'inline-title');
+  assert.ok(v.contentEl.hasClass('pdfr-named')); assert.equal(s.say(v), 'Mircea Eliade|1936|Add PDF|1 name without a note'); assert.equal(v.sizer.children[0].cls, 'inline-title');
   const p = s.show('lit/@paper.md'); await s.draw(); assert.ok(!p.contentEl.hasClass('pdfr-named')); assert.match(s.say(p), /^A common anomaly/);
 });
 
 test('a paper without a PDF: its abstract can be read, and there is no reading line', async () => {
   const s = start(NOTE.replace('pdf: "[[paper.pdf]]"\n', '').replace('# [[paper.pdf|PDF]]\n\n', '')), v = s.show('lit/@paper.md'); await s.draw();
   assert.ok(!s.head(v)!.querySelector('.pdfr-line')); assert.doesNotMatch(s.say(v), /reading|passage/); s.head(v)!.button('Abstract').fire('click'); await rest(2); assert.match(s.say(v), /Priors do not update/);
+});
+test('a note without a PDF has a button for it, a note with one does not', async () => {
+  const s = start(), asked: any[] = []; s.p.adding.pickFor = (n: any) => asked.push(n.path); const v = s.show('lit/@book.md'), w = s.show('lit/@paper.md'); await s.draw();
+  s.head(v)!.button('Add PDF').fire('click'); assert.deepEqual(asked, ['lit/@book.md']); assert.throws(() => s.head(w)!.button('Add PDF'));
 });
