@@ -132,7 +132,7 @@ export class Adding {
   /** The cover of a book; of anything else there is none. A cover that does not come must not cost you the note. */
   private async cover(w: Work, pdf?: TFile, ask = true): Promise<string | null> {
     if (w.csl?.type !== 'book') return null;
-    return this.lib.cover(w, pdf && (() => this.withDoc(pdf, async (d) => (d.cover ? { data: (await d.cover())?.data ?? new ArrayBuffer(0), cover: true } : { data: await d.picture(1, { x: 0, y: 0, w: 1, h: 1 }), cover: await d.look!(1, isPhoto) }))), ask).catch((e) => { console.error('Literature Reader', e); return null; });
+    return this.lib.cover(w, pdf && (() => this.withDoc(pdf, async (d) => (d.cover ? { data: new ArrayBuffer(0), ...await d.cover(), cover: true } : { data: await d.picture(1, { x: 0, y: 0, w: 1, h: 1 }), cover: await d.look!(1, isPhoto) }))), ask).catch((e) => { console.error('Literature Reader', e); return null; });
   }
   /** The form for a note that is there. */
   edit(note: TFile): void {

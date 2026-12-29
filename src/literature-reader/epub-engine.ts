@@ -1,7 +1,7 @@
 /** One open EPUB, with the surface a PDF has here: each of its files is a "page", and each paragraph an item of its text. */
 import { packagePath, locked, readNav, readNcx, readPackage, resolve, type Entry, type Lists, type Package } from '../core/epub-package.ts';
 import { depth, readSection, type Section } from '../core/epub-text.ts';
-import { parseXml } from '../core/epub-xml.ts';
+import { all, first, oneLine, parseXml } from '../core/epub-xml.ts';
 import { Zip } from '../core/epub-zip.ts';
 import { isEpub } from '../core/pdf-link.ts';
 import type { Printed } from '../core/pdf-pages.ts';
@@ -75,8 +75,14 @@ export class Book implements Source {
     const path = resolve(from, href)?.file;
     return path && this.zip.has(path) ? { path, data: await this.zip.bytes(path), type: TYPES[path.split('.').pop()!.toLowerCase()] ?? '' } : null;
   }
+  /** Many books do not say which picture is their cover: it is the one that is all of the first page. */
+  private async front(): Promise<string | null> {
+    const file = this.files[0], doc = parseXml(await this.zip.text(file)), body = first(doc, 'body') ?? doc, pictures = [...all(body)].filter((e) => e.tag === 'img' || e.tag === 'image');
+    const to = pictures[0]?.attrs.src ?? pictures[0]?.attrs.href;
+    return pictures.length === 1 && to && !oneLine(body) ? resolve(file, to)?.file ?? null : null;
+  }
   async cover(): Promise<{ data: ArrayBuffer; ext: string } | null> {
-    const c = this.about.cover, ext = c?.split('.').pop()!.toLowerCase() ?? '';
+    const c = this.about.cover && this.zip.has(this.about.cover) ? this.about.cover : await this.front(), ext = c?.split('.').pop()!.toLowerCase() ?? '';
     return c && this.zip.has(c) && TYPES[ext] ? { data: (await this.zip.bytes(c)).slice().buffer, ext: ext === 'jpeg' ? 'jpg' : ext } : null;
   }
 

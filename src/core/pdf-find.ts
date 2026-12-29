@@ -11,7 +11,7 @@ export function find(items: TextItem[], query: string): Span[] {
   const at: { item: number; offset: number }[] = [], out: Span[] = [];
   const space = (item: number, offset: number): void => { if (s && !s.endsWith(' ')) { s += ' '; at.push({ item, offset }); } };
   items.forEach((t, item) => {
-    if (raised(items, item) === 1) return;
+    if (t.unseen || raised(items, item) === 1) return;
     let offset = 0;
     for (const c of t.str) {
       if (/\s/.test(c)) space(item, offset); else for (const b of plain(c).trim()) { s += b; at.push({ item, offset }); }

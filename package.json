@@ -1,6 +1,6 @@
 {
   "name": "obsidian-literature-reader",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "private": true,
   "description": "Papers and books beside your notes: read PDFs and EPUBs, mark them in colour, and keep every reference in the note itself.",
   "license": "MIT",

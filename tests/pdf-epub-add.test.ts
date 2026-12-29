@@ -88,3 +88,16 @@ test('covers: a wide strip is no cover, a small one only if there is no other', 
   assert.equal(await size(async () => ({ data: jpg(2400, 384).buffer, cover: true })), 5009); assert.equal(await size(async () => ({ data: jpg(900, 1300, 3).buffer, cover: true })), 5003);
   big = null; assert.equal(await size(), 5000); small = jpg(800, 100); assert.equal(await size(), 0);
 });
+test('no empty picture is ever kept: a book without a cover gets none, an empty file is no cover, a drawing keeps its own ending', async () => {
+  const s = start(); await s.add(file({ isbn: ISBN, cover: null })); assert.deepEqual(s.paths(), [NOTE, AT]); assert.doesNotMatch(s.app.text(NOTE), /cover: \S/);
+  const w = { key: 'k', type: 'book', title: 'The Lamp Keeper', authors: [], year: '', csl: { type: 'book', title: 'The Lamp Keeper' } }, none = async () => ({ data: new ArrayBuffer(0), cover: true });
+  assert.equal(await start().p.library.cover(w, none), null);
+  assert.equal(await start().p.library.cover(w, async () => ({ data: new TextEncoder().encode('<svg/>').buffer, cover: true, ext: 'svg' })), 'files/books/The Lamp Keeper.svg');
+  const old = 'files/books/The Lamp Keeper.jpg', t = start({ [old]: '' }); Object.assign(t.app.all.get(old), { bytes: new ArrayBuffer(0) }); t.app.file(old).stat.size = 0;
+  assert.equal(await t.p.library.cover(w, async () => ({ data: jpg(900, 1300).buffer, cover: true })), 'files/books/The Lamp Keeper 2.jpg');
+});
+test('a note whose cover is an empty file gets the one of the book; the empty file stays', async () => {
+  const bad = 'files/books/The Lamp Keeper A Study of Light.webp', s = start({ [NOTE]: `---\ntitle: The Lamp Keeper\nauthor(s): [ [[Ada Winter]], [[X Y]] ]\ncover: ${bad}\n---\n`, [bad]: '' });
+  Object.assign(s.app.all.get(bad), { bytes: new ArrayBuffer(0) }); s.app.file(bad).stat.size = 0;
+  await s.add(file({ isbn: ISBN })); assert.match(s.app.text(NOTE), /\ncover: "?files\/books\/The Lamp Keeper A Study of Light\.jpg"?\n/); assert.ok(s.paths().includes(bad));
+});

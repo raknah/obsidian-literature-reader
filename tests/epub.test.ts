@@ -5,11 +5,12 @@ import { readPackage } from '../src/core/epub-package.ts';
 import { kept, quoteOf, readSection, scoped } from '../src/core/epub-text.ts';
 import { parseXml } from '../src/core/epub-xml.ts';
 import { Zip } from '../src/core/epub-zip.ts';
+import { find } from '../src/core/pdf-find.ts';
 import { formatReference, isEpub, parseLink, samePlace } from '../src/core/pdf-link.ts';
 import { withPdf } from '../src/core/pdf-pair.ts';
 import { fromEpub } from '../src/core/reference.ts';
 import { adapter } from './adapter.ts';
-import { epub, files, jpg, page, zip } from './epub.ts';
+import { epub, files, jpg, page, SECTIONS, zip } from './epub.ts';
 
 const { Book } = adapter<any>('src/literature-reader/epub-engine.ts'), { BookStyles } = adapter<any>('src/literature-reader/epub-section.ts');
 /** The engine's objects come from another realm. */
@@ -57,6 +58,13 @@ test('an open book: contents, printed pages only where the file marks them, chap
   for (const [n, y] of [[1, 0], [1, 0.5], [2, 0.3]]) { const at = b.at(b.part(n, y)); assert.equal(at.page, n); assert.ok(Math.abs(at.y - y) < 1e-6); }
   assert.equal((await b.cover()).data.byteLength, jpg(1, 1).length); assert.equal(await (await Book.open(epub({ cover: null }))).cover(), null);
 });
+test('a book that does not name its cover: the picture that is all of its first page, never one among words', async () => {
+  const of = async (first: string, more: any = { 'OPS/i/x1.jpg': jpg(843, 1300, 7) }): Promise<any> => (await Book.open(epub({ cover: null, files: { 'a.xhtml': page(first), ...SECTIONS }, more }))).cover();
+  assert.deepEqual([(await of('<div><img src="../i/x1.jpg" alt="Cover"/></div>')).data.byteLength, (await of('<div><img src="../i/x1.jpg"/></div>')).ext], [5007, 'jpg']);
+  assert.equal((await of('<svg xmlns:xlink="http://www.w3.org/1999/xlink"><image xlink:href="../i/x1.jpg"/></svg>')).data.byteLength, 5007);
+  assert.equal(await of('<p>The Lamp Keeper</p><img src="../i/x1.jpg"/>'), null); assert.equal(await of('<img src="../i/x1.jpg"/><img src="../i/x1.jpg"/>'), null);
+  assert.equal(await of('<img src="../i/gone.jpg"/>'), null); assert.equal(await of('<img src="https://example.org/x.jpg"/>'), null);
+});
 test('without printed pages the label is the chapter, never a number that is printed nowhere', async () => {
   const b = await Book.open(epub({ files: { 'one.xhtml': page('<h1>On Kings</h1><p>Text.</p>'), 'two.xhtml': page('<p>More.</p>') }, nav: '<li><a href="text/one.xhtml">On Kings</a></li>' }));
   assert.equal(b.paged, false); assert.equal(b.label(1, { item: 1, offset: 0 }).as, 'On Kings'); assert.match(b.label(2).text, /^\d+%$/);
@@ -66,4 +74,28 @@ test('two open books never share the name of a style: neither dresses the other'
   class Sheet { cssRules: any[] = []; replaceSync(): void {} insertRule(): void {} }
   const into: any = { defaultView: { CSSStyleSheet: Sheet }, adoptedStyleSheets: [] }, of = async (): Promise<string[]> => new BookStyles(await Book.open(epub()), into).of('OPS/text/one.xhtml', [], ['p { font-weight: bold }']);
   const [a, b] = [J(await of()), J(await of())]; assert.equal(a.length, 1); assert.notEqual(a[0], b[0]);
+});
+test('lists of printed pages are not shown, and nothing changes its place by it', () => {
+  const shown = (n: any): string => (n.unseen ? '' : 'text' in n ? n.text : n.kids.map(shown).join('') + (/^(?:p|h\d|li)$/.test(n.tag) ? '|' : '')), look = (body: string): string => shown(section(body).root).replace(/\s+/g, ' ').replace(/ \|/g, '|').trim();
+  const line = (href: string, text: string): string => `<p>\n<a href="${href}">${text}</a>\n</p>`, CONTENTS = `<h2>Contents</h2>${line('1.x', 'One')}${line('2.x', 'Two')}<br/>`;
+  const PAGES = ['i', 'ii', 'iii'].map((n) => line('0.x', n)).join('') + Array.from({ length: 30 }, (_, i) => line(`${1 + Math.floor(i / 15)}.x`, String(i + 1))).join('');
+  const GUIDE = `<br/><h3>Guide</h3><br/>${line('1.x', 'Start')}${line('2.x', 'Two')}`, REST = '<br/><h4>Other books</h4><p>A third.</p>';
+  // As converted books have them: plain text, the numbers leading only to their chapter.
+  const all = section(CONTENTS + PAGES + GUIDE + REST);
+  assert.equal(look(CONTENTS + PAGES + GUIDE + REST), 'Contents|One|Two|Other books|A third.|');
+  assert.equal(all.items.length, 3 + 33 + 3 + 2); assert.deepEqual([all.items[3].str, all.items[3].unseen, all.items[2].unseen, all.items.at(-1)!.str, all.items.at(-1)!.unseen], ['i', true, undefined, 'A third.', undefined]);
+  assert.equal(quoteOf(all.items, { item: 2, offset: 0 }, { item: 39, offset: 5 }), 'Two\n\nOther');
+  assert.equal(look(`<ul>${Array.from({ length: 12 }, (_, i) => `<li><a href="a.x#page_${i + 1}">${i + 1}</a></li>`).join('')}</ul><p>After</p>`), 'After|');
+  assert.equal(find(all.items, 'start').length, 0); assert.equal(find(all.items, 'two').length, 1);
+  // As the standard has them: a list with its name, or hidden.
+  const nav = (attrs: string): string => `<nav ${attrs}><h2>N</h2><ol><li><a href="1.x">1</a></li></ol></nav><p>After</p>`;
+  for (const a of ['epub:type="page-list"', 'epub:type="landmarks"', 'role="doc-pagelist"', 'epub:type="toc" hidden=""', 'epub:type="toc" hidden']) assert.equal(look(nav(a)), 'After|', a);
+  assert.equal(look(nav('epub:type="toc"')), 'N|1|After|'); assert.equal(look('<nav epub:type="toc"><ol><li><a href="1.x">One</a><ol hidden=""><li>Deep</li></ol></li></ol></nav>'), 'One|');
+});
+test('what only looks like a list of pages stays: numbered chapters, few numbers, numbers in the text, a hidden note', () => {
+  const shown = (n: any): string => (n.unseen ? '' : 'text' in n ? n.text : n.kids.map(shown).join(' ')), all = (body: string): void => { const s = section(body); assert.equal(s.items.some((i) => i.unseen), false); assert.equal(shown(s.root).replace(/\s+/g, ''), s.items.map((i) => i.str).join('').replace(/\s+/g, '')); };
+  const links = (n: number, href: (i: number) => string): string => Array.from({ length: n }, (_, i) => `<p><a href="${href(i + 1)}">${i + 1}</a></p>`).join('');
+  all(`<h2>Contents</h2>${links(40, (i) => `c${i}.x`)}`); all(`<h2>Contents</h2>${links(40, (i) => `all.x#c${i}`)}`); all(links(6, () => 'a.x')); all(links(40, () => 'all.x'));
+  all(Array.from({ length: 30 }, (_, i) => `<p>${i + 1}</p>`).join('')); all(`<p>${links(30, () => 'a.x').replace(/<\/?p>/g, ' ')} and words</p>`);
+  all('<p>Text</p><aside epub:type="footnote" hidden="">The note.</aside>');
 });

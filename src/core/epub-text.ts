@@ -7,7 +7,7 @@ import type { Spot, TextItem } from './pdf-text.ts';
 
 /** `item` -1: shown, but no part of what can be quoted, as the number of a footnote. */
 export interface Words { text: string; item: number; at: number }
-export interface Node { tag: string; attrs: Record<string, string>; kids: (Node | Words)[]; /** A drawing, as it stands in the file. */ svg?: string }
+export interface Node { tag: string; attrs: Record<string, string>; kids: (Node | Words)[]; /** A drawing, as it stands in the file. */ svg?: string; /** Not shown: a list of printed pages. */ unseen?: true }
 export interface Section {
   root: Node; items: TextItem[]; /** Height of the section in the measure of `items`. */ tall: number;
   /** Places that links lead to, and where printed pages begin. */
@@ -30,6 +30,7 @@ export const own = (name: string): string => `b-${name}`;
 
 export function readSection(doc: El): Section {
   const strs: string[] = [], ids: Section['ids'] = new Map(), pages: Section['pages'] = [], styles: string[] = [], css: string[] = [];
+  const lists = pageLists(doc), seen = new Set<number>(), unseen = new Set<number>();
   let now = '';
   const here = (): Spot => ({ item: strs.length, offset: now.length });
   const flush = (): void => { if (now) strs.push(now.replace(/\s+$/, '')); now = ''; };
@@ -40,12 +41,12 @@ export function readSection(doc: El): Section {
     now += text;
     return w;
   };
-  const walk = (e: El, into: Node, how: { pre: boolean; mute: boolean }): void => {
+  const walk = (e: El, into: Node, how: { pre: boolean; mute: boolean; nav?: boolean; unseen?: boolean }): void => {
     for (const k of e.kids) {
       if (typeof k === 'string') {
         if (how.mute) { if (k.trim()) into.kids.push({ text: k, item: -1, at: 0 }); continue; }
         const w = say(k, how.pre);
-        if (w) into.kids.push(w);
+        if (w) { into.kids.push(w); (how.unseen ? unseen : seen).add(w.item); }
         continue;
       }
       const a = k.attrs, type = `${a['epub:type'] ?? ''} ${a.role ?? ''}`;
@@ -81,9 +82,12 @@ export function readSection(doc: El): Section {
       if (a.style) n.attrs.style = a.style;
       if (k.tag === 'center') n.attrs.style = 'text-align: center';
       if (k.tag === 'img' && /^\d+%?$/.test(a.width ?? '') && !/width/.test(a.style ?? '')) n.attrs.style = `width: ${a.width}${a.width.endsWith('%') ? '' : 'px'}; ${a.style ?? ''}`;
+      // `hidden` counts in the book's own lists only: a note may be hidden because a reader is to show it on a tap.
+      const nav = how.nav || k.tag === 'nav', off = lists.has(k) || (nav && 'hidden' in a) || (k.tag === 'nav' && /page-?list|landmarks/.test(type));
+      if (off) n.unseen = true;
       into.kids.push(n);
       if (k.tag === 'br') { if (now && !how.mute) now += '\n'; continue; }
-      walk(k, n, { pre: how.pre || k.tag === 'pre', mute: how.mute || noteNumber(k, type) });
+      walk(k, n, { pre: how.pre || k.tag === 'pre', mute: how.mute || noteNumber(k, type), nav, unseen: how.unseen || off });
       if (block) flush();
     }
   };
@@ -93,8 +97,49 @@ export function readSection(doc: El): Section {
   let y = STEP;
   const items = strs.map((str): TextItem => { const t = { str, hasEOL: true, x: 0, y, w: 100, h: 10 }; y += str.length + STEP; return t; });
   const within = (s: Spot): Spot => (s.item < items.length ? s : items.length ? { item: items.length - 1, offset: items.at(-1)!.str.length } : { item: 0, offset: 0 });
+  for (const i of unseen) if (!seen.has(i) && items[i]) items[i].unseen = true;
   for (const [id, s] of ids) ids.set(id, within(s));
   return { root, items, tall: y, ids, pages: pages.map((p) => ({ ...p, at: within(p.at) })), styles, own: css };
+}
+
+/** The link that is all there is in a paragraph. */
+function soleLink(e: El): El | null {
+  const kids = e.kids.filter((k) => (typeof k === 'string' ? k.trim() : k.tag !== 'br')), k = kids[0];
+  return kids.length !== 1 || typeof k === 'string' ? null : k.tag === 'a' ? (k.attrs.href ? k : null) : soleLink(k);
+}
+const NUMBER = /^(?:\d{1,4}|[ivxlc]+)$/i, HEADING = /^h[1-6]$/;
+/**
+ * The pages of the printed book, one number to a line, as a converted book has them in its text; with their heading, and the
+ * second list of its parts that comes after them. Chapters that are only numbered look alike, but each leads to a place of its own.
+ */
+function pageLists(doc: El): Set<El> {
+  const out = new Set<El>();
+  const isList = (run: El[]): boolean => {
+    const says = run.map((a) => oneLine(a)), to = run.map((a) => a.attrs.href), from = says.findIndex((s) => /^\d/.test(s)), pages = from < 0 ? [] : says.slice(from).map(Number);
+    if (run.length < 10 || !pages.length || pages.some((n, i) => !(i ? n > pages[i - 1] : n >= 0)) || new Set(to).size < 2) return false;
+    return to.filter((h, i) => i && h === to[i - 1]).length * 3 >= run.length || to.filter((h) => /#.*(?:page|pg)[-_]?(?:\d|[ivxlc]+$)/i.test(h)).length * 2 > run.length;
+  };
+  const look = (e: El): void => {
+    const kids = e.kids.filter((k): k is El => typeof k !== 'string' && k.tag !== 'br'), links = kids.map((k) => (k.tag === 'a' ? null : soleLink(k)));
+    for (let i = 0; i < kids.length; i++) {
+      let end = i;
+      while (end < kids.length && links[end] && NUMBER.test(oneLine(links[end]))) end++;
+      if (end === i) { look(kids[i]); continue; }
+      const run = links.slice(i, end) as El[];
+      if (isList(run)) {
+        const before = new Set(links.slice(0, i).map((a) => a?.attrs.href)), from = i && HEADING.test(kids[i - 1].tag) ? i - 1 : i;
+        let last = end;
+        if (last < kids.length && HEADING.test(kids[last].tag)) { last++; while (last < kids.length && links[last] && before.has(links[last]!.attrs.href)) last++; }
+        if (last - end < 3) last = end;
+        // With the empty lines between them.
+        for (const k of e.kids.slice(e.kids.indexOf(kids[from]), last < kids.length ? e.kids.indexOf(kids[last]) : undefined)) if (typeof k !== 'string') out.add(k);
+        end = last;
+      }
+      i = end - 1;
+    }
+  };
+  look(doc);
+  return out;
 }
 
 /** The number that leads to a footnote: a link on it, small and raised, or named as one. */
@@ -119,7 +164,7 @@ export function depth(s: Pick<Section, 'items' | 'tall'>, at: Spot): number {
 }
 /** What is marked, as it is quoted: a paragraph each, with an empty line between them. */
 export function quoteOf(items: TextItem[], from: Spot, to: Spot): string {
-  return items.slice(from.item, to.item + 1).map((t, i) => t.str.slice(i ? 0 : from.offset, from.item + i === to.item ? to.offset : undefined).replace(/\u00ad/g, '').replace(/[^\S\n]+/g, ' ').replace(/ ?\n ?/g, '\n').trim()).filter(Boolean).join('\n\n');
+  return items.slice(from.item, to.item + 1).map((t, i) => (t.unseen ? '' : t.str).slice(i ? 0 : from.offset, from.item + i === to.item ? to.offset : undefined).replace(/\u00ad/g, '').replace(/[^\S\n]+/g, ' ').replace(/ ?\n ?/g, '\n').trim()).filter(Boolean).join('\n\n');
 }
 
 // ---- the styles of a book

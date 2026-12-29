@@ -76,7 +76,7 @@ A text the author quotes can have a note too. Select the reference and press `S`
 
 The line at the right is the whole document with your marks on it. The page number is the one printed on the page. Links in the text work, with a way back, and the place you stopped at is remembered.
 
-An **EPUB** runs on from chapter to chapter in the font of your notes. A passage from it says the printed page, `p 39`, if the book marks its pages, and otherwise the chapter, `ch 3`. In a dark theme its drawings, charts and equations turn light on dark, and photographs stay as they are.
+An **EPUB** runs on from chapter to chapter in the font of your notes. A passage from it says the printed page, `p 39`, if the book marks its pages, and otherwise the chapter, `ch 3`. Some books carry a list of the printed page numbers in their text, often after the contents; it is not shown. In a dark theme its drawings, charts and equations turn light on dark, and photographs stay as they are.
 
 **Reading options** open with `A` or the button with two letters at the top of the page. Every change shows at once, and your marks stay on their words.
 
@@ -92,7 +92,7 @@ Press the button with the book and the plus. Choose a PDF or an EPUB, or type a 
 
 ![An EPUB is dropped on the window. Its note opens with title, author, year and cover beside the book, and a sentence marked in the book appears in the note with its page](images/book.gif)
 
-- **A book**: an EPUB brings its own title, author and cover, so there is usually nothing to fill in. The note of a book has the title as its name and is cited like a paper.
+- **A book**: an EPUB brings its own title, author and cover, so there is usually nothing to fill in. If the book does not say which picture is its cover, a picture that fills its first page is taken. The note of a book has the title as its name and is cited like a paper.
 - **A book you have a note for**: add its file, and that note gets it. What you wrote stays.
 - **The file at once**: type the DOI, press *Add its file too* and choose it, or drop it on the window. It gets the name of the reference.
 - **The file later**: open the literature note and press *Add PDF or EPUB* under its title. If the first pages do not name the title, you are told.

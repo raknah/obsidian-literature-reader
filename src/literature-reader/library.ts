@@ -108,11 +108,12 @@ export class Library {
   // ---- covers
 
   /** The cover of a book, as a path in the vault; null without one. `page` gives the cover of its EPUB, or draws the first page of its PDF and says whether that looks like a cover. `ask`: the catalogues may be asked. */
-  async cover(w: Work, page?: () => Promise<{ data: ArrayBuffer; cover: boolean }>, ask = true): Promise<string | null> {
+  async cover(w: Work, page?: () => Promise<{ data: ArrayBuffer; cover: boolean; ext?: string }>, ask = true): Promise<string | null> {
     const name = join(this.covers, clean(w.title)), short = join(this.covers, clean(w.title.split(':')[0])), used = this.usedCovers();
     // A picture that is the cover of another note is another book's, however alike the titles are.
-    for (const base of [name, short]) for (const end of ['jpg', 'png', 'webp', 'jpeg']) if (!used.has(same(`${base}.${end}`)) && await this.there(`${base}.${end}`)) return `${base}.${end}`;
-    const first = await page?.().catch(() => null) ?? null;
+    for (const base of [name, short]) for (const end of ['jpg', 'png', 'webp', 'jpeg']) if (!used.has(same(`${base}.${end}`)) && await this.there(`${base}.${end}`) && !this.isEmpty(`${base}.${end}`)) return `${base}.${end}`;
+    // A book may have no picture to give: then nothing is kept, not an empty file.
+    const got = await page?.().catch(() => null), first = got?.data.byteLength ? got : null;
     let data = first?.cover && (coverLike(first.data) || !isCover(first.data)) ? first.data : null;
     // This printing's own cover, then one with this title on it, then whatever stands for the work; a small one only if there is no other.
     let small: ArrayBuffer | null = null;
@@ -124,20 +125,20 @@ export class Library {
       if (!small || sizeOf(got)!.h > sizeOf(small)!.h) small = got;
     }
     data ??= small ?? first?.data ?? null;
-    const kind = data && (isCover(data) ?? (data === first?.data ? 'webp' : null));
+    const kind = data && (isCover(data) ?? (data === first?.data ? first?.ext ?? 'webp' : null));
     if (!data || !kind) return null;
     await this.folderFor(this.covers);
-    const path = used.has(same(`${name}.${kind}`)) ? await this.free(name, `.${kind}`) : `${name}.${kind}`;
+    const path = used.has(same(`${name}.${kind}`)) || this.isEmpty(`${name}.${kind}`) ? await this.free(name, `.${kind}`) : `${name}.${kind}`;
     // Asked again: two of the same may be on their way.
     if (!await this.there(path)) await this.app.vault.createBinary(path, data);
     return path;
   }
-  /** Whether a note shows a cover: one that is not in the vault, or a strip or a stamp, is none. An address on the web is left alone. */
+  /** Whether a note shows a cover: one that is not in the vault, an empty file, a strip or a stamp is none. An address on the web is left alone. */
   async hasCover(note: TFile): Promise<boolean> {
     const c = this.app.metadataCache, says = String(c.getFileCache(note)?.frontmatter?.cover ?? '').replace(/^!?\[\[|\]\]$/g, '').split('|')[0].trim(), f = says && c.getFirstLinkpathDest(says, note.path);
     if (!f) return /^https?:/i.test(says);
     const data = await this.app.vault.readBinary(f).catch(() => null);
-    return !data || !isCover(data) || coverLike(data);
+    return !data || (data.byteLength > 0 && (!isCover(data) || coverLike(data)));
   }
   /** The pictures that notes have as their cover, whether written as a path or as a link. */
   private usedCovers(): Set<string> {
@@ -176,6 +177,7 @@ export class Library {
   }
 
   async there(path: string): Promise<boolean> { return this.app.vault.adapter.exists(normalizePath(path)); }
+  private isEmpty(path: string): boolean { return this.app.vault.getFileByPath(normalizePath(path))?.stat.size === 0; }
   async folderFor(path: string): Promise<void> { if (path && !await this.there(path)) await this.app.vault.createFolder(path); }
   async free(base: string, end: string): Promise<string> { for (let n = 1; ; n++) { const p = normalizePath(`${base}${n > 1 ? ` ${n}` : ''}${end}`); if (!await this.there(p)) return p; } }
 }

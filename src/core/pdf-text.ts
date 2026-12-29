@@ -1,7 +1,7 @@
 /** The text of a PDF page as PDF.js hands it out. */
 
 /** One run of text; points, origin at the top left. An item's number is its place among all of them, empty ones counted. */
-export interface TextItem { str: string; hasEOL: boolean; x: number; y: number; w: number; h: number; /** Its font; only good for telling two apart. */ f?: string; /** On a scan: how sure the word is, 0 to 100. */ sure?: number }
+export interface TextItem { str: string; hasEOL: boolean; x: number; y: number; w: number; h: number; /** Its font; only good for telling two apart. */ f?: string; /** On a scan: how sure the word is, 0 to 100. */ sure?: number; /** In a book: counted, so that places hold, but not shown. */ unseen?: true }
 
 /** What PDF.js calls an item, as far as it is used; its marked-content entries have no `str` and are not counted. */
 export interface RawItem { str?: string; hasEOL?: boolean; transform?: number[]; width?: number; fontName?: string }

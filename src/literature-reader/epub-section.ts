@@ -122,6 +122,7 @@ export class SectionEl implements Sheet {
     const d = into.ownerDocument;
     for (const k of from.kids) {
       if (!('tag' in k)) { this.say(k, into, d); continue; }
+      if (k.unseen) continue;
       if (k.tag === 'img') { this.picture(k, into as HTMLElement, file); continue; }
       const math = k.tag.startsWith('math:'), e = math ? d.createElementNS(MATHML, k.tag.slice(5)) : d.createElement(k.tag);
       for (const [name, v] of Object.entries(k.attrs)) {
