@@ -1,9 +1,9 @@
 /** Selecting: whole words with the pointer, over a page break too; with Option, a box. */
-import { nearest, passage, sentence } from '../core/pdf-select.ts';
-import { rows, shape } from '../core/pdf-shape.ts';
+import { passage, sentence } from '../core/pdf-select.ts';
+import { shape } from '../core/pdf-shape.ts';
 import { sure } from '../core/pdf-scan.ts';
 import { linesIn, readable, type Span } from '../core/pdf-text.ts';
-import type { PageEl } from './page.ts';
+import type { Sheet as PageEl } from './page.ts';
 import type { Picked } from './pen.ts';
 import type { ReaderView } from './view.ts';
 
@@ -36,19 +36,20 @@ export class Selecting {
     const r = p.sheet.getBoundingClientRect(), part = (v: number): number => Math.min(1, Math.max(0, v));
     return [part((x - r.left) / r.width), part((y - r.top) / r.height)];
   }
-  private near(p: PageEl, x: number, y: number): number { return nearest(p.words(), x, y, this.v.size(p.page).h / this.v.size(p.page).w); }
+  private near(p: PageEl, x: number, y: number): number { return p.near(x, y, this.v.size(p.page).h / this.v.size(p.page).w); }
 
   private down(e: PointerEvent): void {
     // While you have typed something a click on the page is a slip, not a wish to lose it.
-    if (e.button || this.v.held()) return;
+    // By touch the page is scrolled; marking there is not made yet.
+    if (e.button || e.pointerType === 'touch' || this.v.held()) return;
     const ends = this.ends;
     this.v.unpick();
     const page = this.v.pageAt(e.clientY);
     if (!page) return;
     if (e.shiftKey && !e.altKey && ends && this.onward(e, page, ends)) return;
-    const link = (e.target as HTMLElement | null)?.closest?.<HTMLElement>('.pdfr-link')?.dataset.link;
+    const link = (e.target as HTMLElement | null)?.closest?.<HTMLElement>('.pdfr-link, .pdfr-a')?.dataset.link;
     const [x, y] = this.on(page, e.clientX, e.clientY), mark = (e.target as HTMLElement | null)?.closest?.<HTMLElement>('[data-mark]')?.dataset.mark ?? null;
-    this.drag = { page, x, y, cx: e.clientX, cy: e.clientY, box: e.altKey || page.wordless, word: e.altKey ? -1 : this.near(page, x, y), mark, link: link === undefined ? null : Number(link), on: false, last: { x: e.clientX, y: e.clientY } };
+    this.drag = { page, x, y, cx: e.clientX, cy: e.clientY, box: !page.book && (e.altKey || page.wordless), word: e.altKey && !page.book ? -1 : this.near(page, x, y), mark, link: link === undefined ? null : Number(link), on: false, last: { x: e.clientX, y: e.clientY } };
     this.v.scroll.setPointerCapture?.(e.pointerId);
   }
 
@@ -102,15 +103,15 @@ export class Selecting {
     const wa = a.p.words()[a.w], wb = b.p.words()[b.w], from = { item: wa.item, offset: wa.from }, to = { item: wb.item, offset: wb.to };
     const pages: PageEl[] = [];
     for (let n = a.p.page; n <= b.p.page; n++) { const p = this.v.shown(n); if (p?.items.length) pages.push(p); }
-    return passage(pages.map((p) => ({ items: p.items, number: this.v.label(p.page).text })), from, to).map((range, i) => ({ page: pages[i].page, range }));
+    return passage(pages.map((p) => ({ items: p.items, number: p.book ? '' : this.v.label(p.page).text })), from, to).map((range, i) => ({ page: pages[i].page, range }));
   }
 
-  private draw(): void {
+  draw(): void {
     this.erase();
     if (this.now?.kind === 'box') { const p = this.v.shown(this.now.page); if (p) this.v.put(p.sheet.createDiv({ cls: 'pdfr-box pdfr-sel' }), this.now.box); }
     else for (const { page, range } of this.now?.parts ?? []) {
       const p = this.v.shown(page);
-      if (p) for (const s of shape(p.lines(range))) this.v.put(p.sheet.createDiv({ cls: 'pdfr-sel' }), s.box).style.borderRadius = corners(s.round);
+      if (p) for (const s of shape(p.lines(range), p.flat)) this.v.put(p.sheet.createDiv({ cls: 'pdfr-sel' }), s.box).style.borderRadius = corners(s.round);
     }
   }
   private erase(): void { for (const e of Array.from(this.v.scroll.querySelectorAll('.pdfr-sel'))) e.remove(); }
@@ -155,12 +156,12 @@ export class Selecting {
     const n = this.now;
     if (!n || (n.kind === 'box' && n.box.w * n.box.h < 0.0004)) { this.clear(); return; }
     if (n.kind === 'box') { const p = this.v.shown(n.page); if (p) n.box = p.grown(n.box); }
-    else {
+    else if (!this.v.shown(n.parts[0].page)?.book) {
       // Judged by whole lines: one word says too little about a font.
       const text = n.parts.map((q) => this.v.shown(q.page)!.items.slice(q.range.from.item, q.range.to.item + 1).map((t) => t.str).join(' ')).join(' ');
       const known = n.parts.every((q) => { const p = this.v.shown(q.page)!; return sure(p.items, q.range) && !(p.over && linesIn(p.items, q.range).some((l) => this.v.doc!.nonsense(l))); });
       if (!known || !readable(text)) {
-        const page = n.parts[0].page, p = this.v.shown(page)!, r = rows(p.words(), n.parts[0].range), x = Math.min(...r.map((l) => l.x0)) - 0.012, y = Math.min(...r.map((l) => l.y0)) - 0.008;
+        const page = n.parts[0].page, p = this.v.shown(page)!, r = p.rows(n.parts[0].range), x = Math.min(...r.map((l) => l.x0)) - 0.012, y = Math.min(...r.map((l) => l.y0)) - 0.008;
         this.now = { kind: 'box', page, box: p.grown({ x, y, w: Math.max(...r.map((l) => l.x1)) + 0.012 - x, h: Math.max(...r.map((l) => l.y1)) + 0.008 - y }), why: known ? WHY : UNSURE };
       }
     }

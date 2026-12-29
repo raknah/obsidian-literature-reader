@@ -8,7 +8,7 @@ import { locate } from '../core/pdf-match.ts';
 import type { Span, TextItem } from '../core/pdf-text.ts';
 import type { Box } from '../core/pdf-trim.ts';
 import { firstIn, scanWords } from '../core/pdf-scan.ts';
-import type { Doc } from './engine.ts';
+import { down, type Source as Doc } from './engine.ts';
 import type { NoteWriter } from './write.ts';
 
 /** One arrow of one callout. `y` and `len` are for the map; `lost`: the words are not on the page any more. */
@@ -96,7 +96,7 @@ async function place(doc: Doc, found: Found, link: PdfLink): Promise<Pick<Highli
   const at = locate(found.quote, link.page, link.range, (p) => near.get(p) ?? null);
   if (!at) return lost;
   const items = near.get(at.page)!, a = items[at.range.from.item], b = items[at.range.to.item] ?? a, h = (await doc.size(at.page)).h;
-  return { page: at.page, range: at.range, y: a.y / h, len: Math.max(a.h, b.y + b.h - a.y) / h, lost: false };
+  return { page: at.page, range: at.range, y: down(doc, a, at.range.from.offset) / h, len: Math.max(a.h, down(doc, b, at.range.to.offset) + b.h - down(doc, a, at.range.from.offset)) / h, lost: false };
 }
 
 /** A quote from a scan is kept as a box. Where the scan has been read, its own words are marked in it. */

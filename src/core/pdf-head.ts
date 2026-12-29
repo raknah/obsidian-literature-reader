@@ -56,4 +56,4 @@ export function along(pages: number[], of: number): number[] {
 export const passages = (n: number): string => (n === 0 ? 'No passages yet' : n === 1 ? '1 passage' : `${n} passages`);
 
 /** A first heading that is only the link to a PDF, as BibLib writes it. */
-export const isPdfHeading = (line: string): boolean => /^#\s+\[\[[^\][|]+\.pdf(?:\|[^\][]*)?\]\]\s*$/i.test(line);
+export const isPdfHeading = (line: string): boolean => /^#\s+\[\[[^\][|]+\.(?:pdf|epub)(?:\|[^\][]*)?\]\]\s*$/i.test(line);

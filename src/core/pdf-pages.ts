@@ -1,7 +1,7 @@
 /** The number printed on a page, which is often not its place in the file (design 4.7). */
 import type { TextItem } from './pdf-text.ts';
 
-export interface Printed { text: string; sure: boolean }
+export interface Printed { text: string; sure: boolean; /** What a callout says instead of a page: a chapter, in a book that does not mark its pages. */ as?: string }
 
 const ROMAN: [string, number][] = [['c', 100], ['xc', 90], ['l', 50], ['xl', 40], ['x', 10], ['ix', 9], ['v', 5], ['iv', 4], ['i', 1]];
 const roman = (n: number): string => { let s = ''; for (const [r, v] of ROMAN) while (n >= v) { s += r; n -= v; } return s; };
@@ -104,5 +104,5 @@ export function pageOf(text: string, pages: number, of: (page: number) => Printe
 
 /** What a callout says: the printed page, or plainly the place in the file. */
 export function locator(p: Printed, page: number): string {
-  return p.sure ? `p ${p.text}` : `pdf p ${page}`;
+  return p.as ?? (p.sure ? `p ${p.text}` : `pdf p ${page}`);
 }

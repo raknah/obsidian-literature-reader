@@ -1,13 +1,18 @@
-/** Links to a place in a PDF, in the two forms PDF++ writes: a text selection, or a box in points from the bottom left. */
+/** Links to a place in a source. In a PDF in the two forms PDF++ writes: a text selection, or a box in points from the bottom left.
+ * In an EPUB `section` says which of its files, in the order of reading, and the selection counts paragraphs and letters. Here both are a `page`. */
 import type { Span } from './pdf-text.ts';
+
+/** The files that are read here. */
+export const SOURCE = /\.(?:pdf|epub)$/i;
+export const isEpub = (path: string): boolean => /\.epub$/i.test(path);
 
 export interface PdfLink { path: string; page: number; range?: Span; rect?: [number, number, number, number]; color?: string }
 
 export function parseLink(link: string): PdfLink | null {
-  const m = /^(.*?\.pdf)#(.*)$/i.exec(link.split('|')[0]);
+  const m = /^(.*?\.(?:pdf|epub))#(.*)$/i.exec(link.split('|')[0]);
   if (!m) return null;
   const q = new Map(m[2].split('&').map((p) => { const i = p.indexOf('='); return [p.slice(0, i), p.slice(i + 1)] as const; }));
-  const page = Number(q.get('page'));
+  const page = Number(q.get('page') ?? q.get('section'));
   if (!Number.isInteger(page) || page < 1) return null;
   const four = (k: string): number[] | null => { const v = q.get(k)?.split(',').map(Number); return v?.length === 4 && v.every((n) => Number.isFinite(n)) ? v : null; };
   const s = four('selection'), r = four('rect'), out: PdfLink = { path: m[1], page };
@@ -19,7 +24,7 @@ export function parseLink(link: string): PdfLink | null {
 
 export function formatLink(l: PdfLink): string {
   const r = l.range;
-  return `${l.path}#page=${l.page}${r ? `&selection=${r.from.item},${r.from.offset},${r.to.item},${r.to.offset}` : ''}${l.rect ? `&rect=${l.rect.join(',')}` : ''}${l.color ? `&color=${l.color}` : ''}`;
+  return `${l.path}#${isEpub(l.path) ? 'section' : 'page'}=${l.page}${r ? `&selection=${r.from.item},${r.from.offset},${r.to.item},${r.to.offset}` : ''}${l.rect ? `&rect=${l.rect.join(',')}` : ''}${l.color ? `&color=${l.color}` : ''}`;
 }
 
 /** The same passage, whatever the colour and however the PDF is named. */

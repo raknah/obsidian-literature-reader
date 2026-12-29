@@ -2,18 +2,18 @@
 import { FileView, Notice, Platform, Scope, type Menu, type TFile, type WorkspaceLeaf } from 'obsidian';
 import { letterHeight } from '../core/pdf-ink.ts';
 import { bodySize, column, facing, pageWidth, spread, textLeft } from '../core/pdf-layout.ts';
-import { printed, type Printed } from '../core/pdf-pages.ts';
+import { pageOf, printed, type Printed } from '../core/pdf-pages.ts';
 import { entry } from '../core/pdf-select.ts';
-import { rows, shape } from '../core/pdf-shape.ts';
+import { shape } from '../core/pdf-shape.ts';
 import { beside, cited, readReference } from '../core/pdf-source.ts';
-import { type Span, type TextItem } from '../core/pdf-text.ts';
+import { type Span, type Spot, type TextItem } from '../core/pdf-text.ts';
 import type { ScanLine } from '../core/pdf-scan.ts';
 import { cropFor, crops, type Box, type Crops, type Ink } from '../core/pdf-trim.ts';
 import { parseLink } from '../core/pdf-link.ts';
-import { Doc, DocError, fingerprint } from './engine.ts';
+import { Doc, DocError, down, fingerprint, type Source } from './engine.ts';
 import type { Highlight, Wrote } from './marks.ts';
 import type { Reading, Saved } from './main.ts';
-import { LOOK, PageEl, look, type Dims } from './page.ts';
+import { LOOK, PageEl, look, type Dims, type Sheet } from './page.ts';
 import { inUse, type HlColor } from '../core/pdf-colors.ts';
 import { layered, runs, whichLines, type Part } from '../core/pdf-layers.ts';
 import { openPen, type Marking, type Named, type Pen, type PenOptions, type Picked, type Quoting } from './pen.ts';
@@ -23,17 +23,20 @@ import { Spine, type Mark } from './spine.ts';
 import { Panel, type PanelState } from './panel.ts';
 import type { Keys, Row } from '../core/keys.ts';
 import { Reminder } from '../shared/reminder.ts';
+import { fitOf, paperOf, PDF_ALL, PDF_ONE, percent, stepped, within, type Fit, type Paper } from '../core/reading-look.ts';
+import { Card } from './look.ts';
 
 
-export const VIEW = 'literature-reader';
+export const VIEW = 'literature-reader', BOOK = 'literature-reader-book';
+export const VIEWS = [VIEW, BOOK];
 /** Where a key is a letter and not a command. */
 const TYPING = 'input, textarea, [contenteditable="true"]';
 const typing = (e: Event): boolean => !!(e.target as HTMLElement | null)?.closest?.(TYPING);
 /** In the panel the pen's keys and Escape are not the page's. */
 const inPanel = (e: Event): boolean => !!(e.target as HTMLElement | null)?.closest?.('.pdfr-panel');
-const WHOLE: Box = { x: 0, y: 0, w: 1, h: 1 };
+export const WHOLE: Box = { x: 0, y: 0, w: 1, h: 1 };
 /** Pixels: above the first page, between pages, left of the page, and for the map on the right. */
-const TOP = 10, GAP = 64, LEFT = 22, MAP = 52;
+export const TOP = 10, GAP = 64, LEFT = 22, MAP = 52;
 /** Pages that stand in the document at once. */
 const MOST = 5;
 
@@ -65,10 +68,12 @@ export interface Host {
   undoMark(view: ReaderView): void;
   /** Whether there is one to take back. */
   canUndo?(view: ReaderView): boolean;
+  /** Size, font or paper changed for more than this one: the other open tabs follow. */
+  relook?(view: ReaderView): void;
   /** A click on a highlight. */
   edit(view: ReaderView, mark: string): void;
   /** Tesseract's text of a PDF, before anything is shown of it. */
-  known(view: ReaderView, file: TFile, key: string, doc: Doc): Promise<void>;
+  known(view: ReaderView, file: TFile, key: string, doc: Source): Promise<void>;
   /** All pages have been looked at; some may have no text. */
   looked(view: ReaderView): void;
   /** The PDF stands on screen: its note and its highlights are due. */
@@ -81,28 +86,38 @@ export interface OnWay { page: number; range?: Span; box?: Box; hex: string }
 export interface Place { page: number; y: number }
 
 export class ReaderView extends FileView {
+  /** The name of its note, if that is a book's: you know a book by its title. */
+  private called = '';
+  getDisplayText(): string { return this.called || super.getDisplayText(); }
+  get isCalled(): boolean { return !!this.called; }
+  setCalled(name: string): void { if (name === this.called) return; this.called = name; (this.leaf as unknown as { updateHeader?(): void }).updateHeader?.(); }
+
   allowNoFile = false;
-  doc: Doc | null = null;
+  doc: Source | null = null;
+  /** What it is called in what you read. */
+  readonly noun: string = 'PDF';
+  /** Pages that stand in the document at once. */
+  protected most = MOST;
   /** What this PDF is known by, whatever it is called. */
   fingerprint = '';
   scroll!: HTMLElement;
   protected host: Host;
-  private inner!: HTMLElement;
-  private drawn = new Map<number, PageEl>();
-  private sizes: { w: number; h: number }[] = [];
+  protected inner!: HTMLElement;
+  protected drawn = new Map<number, Sheet>();
+  protected sizes: { w: number; h: number }[] = [];
   private inks = new Map<number, Ink>();
   private facts: { page: number; ink: Ink; body: number; letters: number | null; left: number | null }[] = [];
   private cut: Crops | null = null;
-  private dims: Dims[] = [];
+  protected dims: Dims[] = [];
   state: Reading = { page: 1, y: 0 };
   private turn = 0;
   private pumping = false;
   private painting = false;
-  private moving = 0;
+  protected moving = 0;
   private behindMe: (Place & { zoom: ReaderView['zoom'] })[] = [];
-  private spine: Spine | null = null;
-  private panel: Panel | null = null;
-  private marks: Mark[] = [];
+  protected spine: Spine | null = null;
+  protected panel: Panel | null = null;
+  protected marks: Mark[] = [];
   highlights: (Highlight & { hex: string })[] = [];
   /** What you wrote about passages of this PDF. */
   wrote: Wrote[] = [];
@@ -110,20 +125,26 @@ export class ReaderView extends FileView {
   marked: Promise<void> = Promise.resolve();
   private edges: string[][] = [];
   /** The page numbers of the PDF that stands here. A mark holds on to them: another PDF may stand here when it is written. */
-  labels: { of(page: number): Printed } = { of: (p) => ({ text: String(p), sure: false }) };
+  labels: { of(page: number, at?: Spot): Printed } = { of: (p) => ({ text: String(p), sure: false }) };
   /** Marks on their way into the note. */
   private waiting: OnWay[] = [];
   /** Set when the printed numbers are known; a callout waits for that. */
   numbered: Promise<void> = Promise.resolve();
-  private search: Search | null = null;
+  protected search: Search | null = null;
   private field: HTMLElement | null = null;
-  private selecting: Selecting | null = null;
+  protected selecting: Selecting | null = null;
   private pen: Pen | null = null;
   private pick: Picked | null = null;
   /** The passage the pen belongs to. */
   private under: Picked | null = null;
   private zoom: { page: number; x0: number; x1: number } | null = null;
   private pointer: { x: number; y: number } | null = null;
+  protected readonly card = new Card({ home: () => this.contentEl, options: (c) => this.options(c), closed: () => this.scroll?.focus({ preventScroll: true }) });
+  /** Of a PDF: pixels a point takes, and how many it would take with letters as large as those of your notes. */
+  private stands = { scale: 1, one: 1 };
+  /** A page is wider than the pane, which then moves sideways too. */
+  private wide = false;
+  private pinching = 0;
   private readonly reminder = new Reminder({ prefix: 'pdfr', home: () => this.containerEl, keys: () => this.keys() });
 
   constructor(leaf: WorkspaceLeaf, host: Host) {
@@ -136,6 +157,8 @@ export class ReaderView extends FileView {
     this.key('-', () => this.larger(-1));
     this.key('z', () => this.fitColumn());
     this.key('n', () => { if (this.doc) this.host.concept(this); });
+    this.key('a', () => this.toggleOptions());
+    this.key('0', () => this.usual());
     this.key('t', () => this.togglePanel());
     for (const k of ['1', '2', '3', '4', '5', '6', '7', '8', '9', '[', 'Tab', 'Escape', 'q', 'l', 's', 'w']) this.scope.register([], k, (e) => (typing(e) || inPanel(e) || !this.press(k) ? undefined : false));
     this.scope.register(['Mod'], 'c', (e) => {
@@ -165,13 +188,16 @@ export class ReaderView extends FileView {
   async onOpen(): Promise<void> {
     await super.onOpen?.();
     this.addAction('panel-left', 'Contents and pages', () => this.togglePanel());
-    this.addAction('search', 'Search in this PDF', () => (this.field ? this.unfind() : this.find()));
+    this.addAction('search', `Search in this ${this.noun}`, () => (this.field ? this.unfind() : this.find()));
+    this.addAction('a-large-small', 'Reading options', () => this.toggleOptions());
     this.registerEvent(this.app.workspace.on('css-change', () => this.onResize()));
+    // A press on the page puts the card away; scrolling does not, so that you can look at what you chose.
+    this.registerDomEvent(this.contentEl, 'pointerdown', (e) => { if (!this.card.has(e.target)) this.card.close(); });
     if (!Platform.isMobile) this.reminder.adopt(this.addAction('command', 'Keyboard shortcuts', () => {})); // last: Obsidian puts it before the others
   }
 
   /** The keyboard reminder: what the keys do at this moment. While the pen is open its keys stand alone, though the page's go on working. */
-  private keys(): Keys {
+  protected keys(): Keys {
     if (!this.doc) return [];
     const at = this.contentEl.ownerDocument.activeElement, copy: Row[] = this.pick?.kind === 'text' ? [['Copy the text', 'Mod+c']] : [];
     if (this.field?.contains(at)) return [[['Next', 'Enter'], ['The one before', 'Shift+Enter']], [['Close', 'Escape']]];
@@ -180,9 +206,9 @@ export class ReaderView extends FileView {
       return writes ? [marks, does, close] : [marks, [...does, ...copy, ...(copy.length && !this.pen.held() ? [['Extend the selection', '~Shift+click']] as Row[] : [])], close];
     }
     return [
-      [['Contents and pages', 't'], ['Search', 'Mod+f'], ['Fit the column', 'z'], ['Smaller, larger', '-', '+']],
-      [['New concept note', 'n'], ['Mark a picture', '~Alt+drag']],
-      [...(this.host.canUndo?.(this) ? [['Undo', 'Mod+z']] as Row[] : []), ...(this.field ? [['Close the search', 'Escape']] as Row[] : this.zoom ? [['The whole page', 'Escape']] as Row[] : [])],
+      [['Contents and pages', 't'], ['Search', 'Mod+f'], ...(this.doc.deep ? [] : [['Fit the column', 'z']] as Row[]), ['Smaller, larger', '-', '+'], ...(this.resized() ? [['The usual size', '0']] as Row[] : []), ['Reading options', 'a']],
+      [['New concept note', 'n'], ...(this.doc.deep ? [] : [['Mark a picture', '~Alt+drag']] as Row[])],
+      [...(this.host.canUndo?.(this) ? [['Undo', 'Mod+z']] as Row[] : []), ...(this.card.isOpen ? [['Close the options', 'Escape']] as Row[] : this.field ? [['Close the search', 'Escape']] as Row[] : this.zoom ? [['The whole page', 'Escape']] as Row[] : [])],
     ];
   }
 
@@ -200,8 +226,8 @@ export class ReaderView extends FileView {
     this.contentEl.addClass('pdfr');
     const data = await this.app.vault.readBinary(file);
     if (gone()) return;
-    let doc: Doc, key: string;
-    try { key = await fingerprint(data); doc = await Doc.open(data); } catch (e) { if (!gone()) this.refuse(file, e instanceof DocError ? e.kind : 'damaged'); return; }
+    let doc: Source, key: string;
+    try { key = await fingerprint(data); doc = await this.read(data); } catch (e) { if (!gone()) this.refuse(file, e instanceof DocError ? e.kind : 'damaged'); return; }
     const sizes = await doc.sizes();
     if (gone()) { doc.close(); return; }
     await this.host.known(this, file, key, doc).catch((e: unknown) => { console.error('Literature Reader', e); });
@@ -209,6 +235,7 @@ export class ReaderView extends FileView {
     this.sizes = sizes; this.fingerprint = key;
     this.state = (this.host.data.files ??= {})[key] ??= { page: 1, y: -1 };
     this.contentEl.toggleClass('pdfr-original', !!this.state.original);
+    this.dressPaper();
     // The page you open and three from the middle say enough to begin; the rest follows while you read.
     const start = Math.min(this.state.page, doc.pages), mid = Math.ceil(doc.pages / 2);
     await this.study(doc, [start, mid, mid + 1, mid + 2], gone);
@@ -217,6 +244,7 @@ export class ReaderView extends FileView {
     this.inner = this.scroll.createDiv({ cls: 'pdfr-pages' });
     this.registerDomEvent(this.scroll, 'scroll', () => this.scrolled());
     this.registerDomEvent(this.scroll, 'pointermove', (e) => { this.pointer = { x: e.clientX, y: e.clientY }; });
+    this.registerDomEvent(this.scroll, 'wheel', (e) => this.wheel(e), { passive: false });
     // Only now is there something to scroll: until here every command finds no document and does nothing.
     this.doc = doc;
     this.spine = new Spine(this);
@@ -236,6 +264,9 @@ export class ReaderView extends FileView {
     this.host.opened(this);
   }
 
+  protected read(data: ArrayBuffer): Promise<Source> { return Doc.open(data); }
+  protected make(page: number): Sheet { return new PageEl(this.doc as Doc, page, this.inner); }
+
   async onUnloadFile(): Promise<void> {
     this.reminder.close();
     this.turn++;
@@ -246,6 +277,8 @@ export class ReaderView extends FileView {
     for (const p of this.drawn.values()) p.drop();
     this.drawn.clear(); this.inks.clear(); this.facts = []; this.cut = null; this.dims = [];
     this.search?.stop();
+    this.card.close();
+    window.clearTimeout(this.pinching); this.pinching = 0; this.wide = false;
     this.rescue();
     this.unpick();
     this.returning = null; this.line = null; this.search = null; this.field = null; this.spine = null; this.selecting = null; this.marks = []; this.highlights = []; this.wrote = []; this.waiting = []; this.behindMe = []; this.zoom = null;
@@ -258,7 +291,7 @@ export class ReaderView extends FileView {
 
   onPaneMenu(menu: Menu, source: string): void {
     super.onPaneMenu(menu, source);
-    if (this.doc) menu.addItem((i) => i.setSection('view').setTitle('Original look').setIcon('file').setChecked(!!this.state.original).onClick(() => this.setOriginal(!this.state.original)));
+    if (this.doc && !this.doc.deep) menu.addItem((i) => i.setSection('view').setTitle('Original look').setIcon('file').setChecked(!!this.state.original).onClick(() => this.setOriginal(!this.state.original)));
   }
 
   /** Something beside the page changes its width; you keep the place you read. */
@@ -279,15 +312,118 @@ export class ReaderView extends FileView {
     this.host.later();
   }
 
-  /** One step larger or smaller, for every PDF. */
+  // ---- how large, and on which paper ----
+
+  /** One step larger or smaller: for every PDF as long as the page is not held back by the pane, else for this one. */
   larger(steps: number): void {
-    this.host.data.size = Math.min(1.8, Math.max(0.6, (this.host.data.size ?? 1) * 1.08 ** steps));
-    if (this.doc) this.anchored(() => this.layout());
+    const now = this.sizeNow(), own = this.ownSize(), to = stepped(now, steps, own ? PDF_ONE : PDF_ALL) ?? (own ? null : stepped(now, steps, PDF_ONE));
+    if (to !== null) this.resize(to);
+  }
+  /** Against the letters of your notes, as it stands here. */
+  private sizeNow(): number { return this.doc ? this.stands.scale / this.stands.one : this.host.data.size ?? 1; }
+  /** This PDF has a size of its own, or the pane is too narrow for the size that all have. */
+  private ownSize(): boolean { return !!this.doc && (this.state.fit !== undefined || !!this.zoom || this.sizeNow() < (this.host.data.size ?? 1) - 0.005); }
+  /** `at`: the point that stays where it is, in pixels of the pane. */
+  private resize(to: number, at?: { x: number; y: number }): void {
+    if (this.doc && (this.ownSize() || within(to, PDF_ALL) !== to || to * this.stands.one > this.widest())) this.setFit(to, at);
+    else { this.sizeAll(to); if (this.doc) this.steady(() => this.layout(), at); this.host.later(); this.host.relook?.(this); }
+  }
+  /** Of every PDF. Up to 0.5.0 books had the same size: they keep what they had. */
+  private sizeAll(to: number | undefined): void {
+    const d = this.host.data;
+    d.book ??= d.size === undefined ? {} : { size: d.size };
+    if (to === undefined) delete d.size; else d.size = to;
+  }
+  /** Pixels a point may take before the usual page is wider than the pane. */
+  private widest(): number { return this.stands.scale * this.room() / Math.max(1, this.usualW); }
+  private usualW = 1;
+  private room(): number { return Math.max(120, this.scroll.clientWidth - MAP - 2 * LEFT); }
+  /** For this PDF alone; undefined: as all others. */
+  setFit(fit: Fit | undefined, at?: { x: number; y: number }): void {
+    if (!this.doc) return;
+    if (fit === undefined) delete this.state.fit; else this.state.fit = fit;
+    const page = this.current();
+    this.steady(() => { this.zoom = null; this.layout(); }, at);
+    // Of a whole page all is to be seen.
+    if (fit === 'page') { this.scroll.scrollTop = this.top(page) - TOP; this.update(); }
     this.host.later();
+  }
+  /** Not as large as it would be without any choice of your. */
+  protected resized(): boolean { return this.state.fit !== undefined || (this.host.data.size ?? 1) !== 1; }
+  /** First back from the size of this PDF alone, then to letters as large as those of your notes. */
+  usual(): void {
+    if (!this.doc || !this.resized()) return;
+    if (this.state.fit !== undefined) this.setFit(undefined);
+    else { this.sizeAll(undefined); this.steady(() => this.layout()); this.host.later(); this.host.relook?.(this); }
+    this.card.draw();
+  }
+  /** Changes the size and keeps a point of the page where it is, from side to side too. */
+  private steady(change: () => void, at = { x: this.scroll.clientWidth / 2, y: this.scroll.clientHeight * 0.35 }): void {
+    const p = this.place(at.y), d = this.dims[p.page - 1], x = d.crop.x + (this.scroll.scrollLeft + at.x - d.left) / d.w * d.crop.w;
+    change();
+    this.stand(p, at.y);
+    const n = this.dims[p.page - 1];
+    this.scroll.scrollLeft = this.wide ? n.left + (x - n.crop.x) / n.crop.w * n.w - at.x : 0;
+    this.update();
+  }
+  /** Two fingers on the trackpad, or the wheel with Cmd or Ctrl. */
+  private wheel(e: WheelEvent): void {
+    if (!this.doc || (!e.ctrlKey && !e.metaKey)) return;
+    e.preventDefault(); e.stopPropagation();
+    if (!e.deltaY) return;
+    const r = this.scroll.getBoundingClientRect();
+    this.pinch(Math.exp(Math.min(10, Math.max(-10, -e.deltaY)) * 0.01), { x: e.clientX - r.left, y: e.clientY - r.top });
+    this.card.draw();
+  }
+  protected pinch(by: number, at: { x: number; y: number }): void {
+    // The drawings are only stretched while your fingers move; sharp ones follow.
+    window.clearTimeout(this.pinching);
+    this.pinching = window.setTimeout(() => { this.pinching = 0; if (this.doc) this.update(); }, 160);
+    this.setFit(within(this.sizeNow() * by, PDF_ONE), at);
+  }
+
+  /** Something kept for all changed, here or in another tab. */
+  relook(): void { if (!this.doc) return; this.dressPaper(); this.anchored(() => this.layout()); this.card.draw(); }
+  protected paper(): Paper { return paperOf(this.host.data.paper); }
+  protected setPaper(p: Paper): void { if (p === 'theme') delete this.host.data.paper; else this.host.data.paper = p; }
+  protected dressPaper(): void {
+    const p = this.paper(), el = this.contentEl;
+    for (const [c, on] of [['pdfr-paper', p !== 'theme'], ['pdfr-white', p === 'white'], ['pdfr-sepia', p === 'sepia'], ['pdfr-night', p === 'night'], ['pdfr-light', p === 'white' || p === 'sepia']] as const) el.toggleClass(c, on);
+  }
+  protected takePaper(p: Paper): void { this.setPaper(p); this.dressPaper(); this.host.later(); this.host.relook?.(this); }
+
+  toggleOptions(): void {
+    if (!this.doc || this.card.close() || this.held()) return;
+    this.unpick(); this.spine?.close();
+    this.card.show();
+  }
+  /** The rows of the card for a PDF. */
+  protected options(c: Card): void {
+    const now = this.sizeNow(), own = this.state.fit !== undefined || this.ownSize(), fit = this.state.fit;
+    c.size(percent(now), stepped(now, -1, PDF_ONE) === null ? null : () => this.larger(-1), stepped(now, 1, PDF_ONE) === null ? null : () => this.larger(1), this.resized() ? () => this.usual() : null, this.state.fit === undefined && own ? 'as wide as the pane' : own ? 'this PDF' : 'every PDF');
+    c.pick('Fit', [{ is: 'notes', text: 'Text' }, { is: 'width', text: 'Width' }, { is: 'page', text: 'Page' }], this.zoom || typeof fit === 'number' ? null : fit ?? 'notes', (v) => this.setFit(v === 'notes' ? undefined : v));
+    c.paper(this.paper(), (p) => this.takePaper(p));
+    c.toggle('Original look', !!this.state.original, (on) => this.setOriginal(on));
+    c.reset(this.resized() || this.paper() !== 'theme' || this.state.original ? () => {
+      delete this.state.fit; this.sizeAll(undefined); this.setPaper('theme'); this.dressPaper();
+      this.setOriginal(false); this.host.relook?.(this);
+    } : null);
   }
 
   /** What stands on the page as its number; not sure means it is the place in the file. */
-  label(page: number): Printed { return this.labels.of(page); }
+  label(page: number, at?: Spot): Printed { return this.labels.of(page, at); }
+  /** That of the place you read. */
+  here(): Printed { return this.label(this.current()); }
+  /** A place as one number, for comparing with the contents list: the page, or in a book also how far down in it. */
+  spot(_p?: Picked): number { return _p ? (_p.kind === 'text' ? _p.parts[0].page : _p.page) : this.current(); }
+  /** Where on the whole a place is, 0 to 1, and back. */
+  part(page: number, y: number): number { return (page - 1 + Math.min(1, Math.max(0, y))) / this.doc!.pages; }
+  at(part: number): { page: number; y?: number } { return { page: Math.min(this.doc!.pages, Math.floor(part * this.doc!.pages) + 1) }; }
+  labelAt(page: number, _y?: number): Printed { return this.label(page); }
+  /** Whether it has page numbers to go to. */
+  paged(): boolean { return true; }
+  /** The place that is printed as this page. */
+  printedAt(n: string): { page: number; y?: number } | null { const page = pageOf(n, this.doc!.pages, (i) => this.label(i)); return page ? { page } : null; }
   /** The page you are reading: the one a third down the pane. */
   current(): number { return this.place(this.scroll.clientHeight * 0.35).page; }
 
@@ -298,10 +434,10 @@ export class ReaderView extends FileView {
     this.panel?.relabel();
     this.host.later();
   }
-  private count(): void { this.labels.of = printed({ pages: this.doc!.pages, labels: this.doc!.labels, edges: this.edges, set: this.state.set ?? [] }); }
+  protected count(): void { this.labels.of = printed({ pages: this.doc!.pages, labels: this.doc!.labels, edges: this.edges, set: this.state.set ?? [] }); }
 
   /** Reads the whole text once: the numbers on the pages, the words written with a hyphen; search is instant after it. */
-  private async readNumbers(gone: () => boolean): Promise<void> {
+  protected async readNumbers(gone: () => boolean): Promise<void> {
     const doc = this.doc;
     if (gone() || !doc) return;
     const edges = await doc.edges(gone);
@@ -325,15 +461,15 @@ export class ReaderView extends FileView {
     this.drawHighlights();
   }
   /** The colours on the pages that stand here now. */
-  private drawHighlights(): void {
+  protected drawHighlights(): void {
     for (const p of this.drawn.values()) {
       for (const e of Array.from(p.sheet.querySelectorAll('.pdfr-m'))) e.remove();
-      const draw = (h: OnWay, id?: string): void => { if (h.page === p.page) this.paint(p, h.range ? shape(p.lines(h.range)) : h.box ? [{ box: h.box, round: [true, true, true, true] }] : [], h.hex, id); };
+      const draw = (h: OnWay, id?: string): void => { if (h.page === p.page) this.paint(p, h.range ? shape(p.lines(h.range), p.flat) : h.box ? [{ box: h.box, round: [true, true, true, true] }] : [], h.hex, id); };
       for (const h of this.highlights) if (!h.lost) draw(h, h.id);
       for (const h of this.waiting) draw(h);
     }
   }
-  private paint(p: PageEl, shapes: ReturnType<typeof shape>, color: string, id?: string): HTMLElement | null {
+  private paint(p: Sheet, shapes: ReturnType<typeof shape>, color: string, id?: string): HTMLElement | null {
     if (!shapes.length) return null;
     const m = p.sheet.createDiv({ cls: 'pdfr-m' });
     if (id) m.dataset.mark = id;
@@ -356,15 +492,15 @@ export class ReaderView extends FileView {
   }
   /** Goes to what a link means; the passage glows once. */
   async passage(subpath: string): Promise<void> {
-    const l = parseLink(`x.pdf${subpath}`), doc = this.doc;
+    const l = parseLink(`x.${this.file!.extension}${subpath}`), doc = this.doc;
     if (!l || !doc) return;
     await this.marked;
     if (doc !== this.doc) return;
     const key = (x: { page: number; range?: unknown; rect?: unknown }): string => JSON.stringify([x.page, x.range, x.rect]), h = this.highlights.find((x) => key(x.link) === key(l));
-    if (h?.lost) { new Notice('This passage was not found in the PDF. Its page is open.'); await this.jump(l.page); return; }
+    if (h?.lost) { new Notice(this.doc.deep ? 'This passage was not found in the book. Its section is open.' : 'This passage was not found in the PDF. Its page is open.'); await this.jump(l.page); return; }
     const page = h?.page ?? Math.min(l.page, doc.pages), range = h?.range ?? l.range, box = h?.box ?? (l.rect ? await doc.box(page, l.rect) : undefined);
     const item = range ? (await doc.items(page).catch(() => []))[range.from.item] : undefined;
-    await this.jump(page, h?.y ?? box?.y ?? (item ? item.y / this.size(page).h : undefined));
+    await this.jump(page, h?.y ?? box?.y ?? (item ? down(doc, item, range!.from.offset) / this.size(page).h : undefined));
     this.glow = h ? h.id : range || box ? { page, range, box } : null;
     this.glowing();
   }
@@ -375,14 +511,15 @@ export class ReaderView extends FileView {
     if (!g) return;
     let m: HTMLElement | null = null;
     if (typeof g === 'string') m = Array.from(this.scroll.querySelectorAll<HTMLElement>('.pdfr-m')).find((e) => e.dataset.mark === g) ?? null;
-    else { const p = this.shown(g.page); m = p && this.paint(p, g.range ? shape(p.lines(g.range)) : [{ box: g.box!, round: [true, true, true, true] }], 'var(--text-accent)'); if (m) window.setTimeout(() => m!.remove(), 1600); }
+    else { const p = this.shown(g.page); m = p && this.paint(p, g.range ? shape(p.lines(g.range), p.flat) : [{ box: g.box!, round: [true, true, true, true] }], 'var(--text-accent)'); if (m) window.setTimeout(() => m!.remove(), 1600); }
     if (!m) return;
     this.glow = null;
+    this.aside(m.firstElementChild);
     m.addClass('is-glow');
     window.setTimeout(() => m.removeClass('is-glow'), 1200);
   }
 
-  private drawMap(): void { this.spine?.draw(this.marks, this.search?.hits ?? []); }
+  protected drawMap(): void { this.spine?.draw(this.marks, this.search?.hits ?? []); }
 
   /** Like `go`, and *Back* returns here. */
   async jump(page: number, y?: number): Promise<void> {
@@ -403,7 +540,7 @@ export class ReaderView extends FileView {
   }
 
   size(page: number): { w: number; h: number } { return this.sizes[page - 1]; }
-  shown(page: number): PageEl | null { return this.drawn.get(page) ?? null; }
+  shown(page: number): Sheet | null { return this.drawn.get(page) ?? null; }
 
   /** A link printed in the PDF. One inside it can be undone: the way back stands at the foot of the pane. */
   async follow(page: number, link: number): Promise<void> {
@@ -412,11 +549,11 @@ export class ReaderView extends FileView {
     if (l.url) { this.host.browse(l.url); return; }
     const to = await doc.landing(l.dest);
     if (doc !== this.doc) return;
-    if (!to) { new Notice('This link leads nowhere in this PDF.'); return; }
+    if (!to) { new Notice(`This link leads nowhere in this ${this.noun}.`); return; }
     const range = to.y === undefined ? null : entry(await doc.items(to.page).catch(() => []), to.x, to.y);
     if (doc !== this.doc) return;
     const size = this.size(to.page), x = to.x === undefined ? null : to.x / size.w;
-    const was = this.place(TOP * 2).page, going = this.jump(to.page, to.y === undefined ? undefined : to.y / size.h);
+    const was = this.here().text, going = this.jump(to.page, to.y === undefined ? undefined : to.y / size.h);
     // Zoomed on one column, a place in another would be out of sight.
     if (this.zoom && x !== null && (x < this.zoom.x0 - 0.03 || x > this.zoom.x1)) { this.zoom = null; this.anchored(() => this.layout()); }
     this.offerBack(was);
@@ -424,9 +561,9 @@ export class ReaderView extends FileView {
     if (range) { this.glow = { page: to.page, range }; this.glowing(); }
   }
   private returning: HTMLElement | null = null;
-  private offerBack(from: number): void {
+  private offerBack(from: string): void {
     this.returning?.remove();
-    const b = this.returning = this.contentEl.createEl('button', { cls: 'pdfr-return', text: `Back to ${this.label(from).text}` });
+    const b = this.returning = this.contentEl.createEl('button', { cls: 'pdfr-return', text: `Back to ${from}` });
     b.addEventListener('click', () => { this.back(); this.scroll.focus({ preventScroll: true }); });
   }
 
@@ -488,8 +625,8 @@ export class ReaderView extends FileView {
   edit(mark: string): void { this.host.edit(this, mark); }
 
   /** Where a passage stands, in pixels of the pane. */
-  private where(p: Picked): { right: number; top: number; bottom: number } | null {
-    const pane = this.contentEl.getBoundingClientRect(), of = p.kind === 'box' ? [{ page: p.page, r: [{ x0: p.box.x, x1: p.box.x + p.box.w, y0: p.box.y, y1: p.box.y + p.box.h }] }] : p.parts.map((q) => ({ page: q.page, r: rows(this.shown(q.page)?.words() ?? [], q.range) }));
+  protected where(p: Picked): { right: number; top: number; bottom: number } | null {
+    const pane = this.contentEl.getBoundingClientRect(), of = p.kind === 'box' ? [{ page: p.page, r: [{ x0: p.box.x, x1: p.box.x + p.box.w, y0: p.box.y, y1: p.box.y + p.box.h }] }] : p.parts.map((q) => ({ page: q.page, r: this.shown(q.page)?.rows(q.range) ?? [] }));
     const there = of.filter((q) => q.r.length && this.shown(q.page));
     if (!there.length) return null;
     const box = (page: number): DOMRect => this.shown(page)!.sheet.getBoundingClientRect(), a = box(there[0].page), last = there.at(-1)!, b = box(last.page), end = last.r.at(-1)!;
@@ -507,7 +644,7 @@ export class ReaderView extends FileView {
   }
 
   /** `how` is your word against the page's. */
-  private partsOf(p: Picked & { kind: 'text' }, items = this.itemsOf(p), how: Quoting = 'found'): Part[] {
+  protected partsOf(p: Picked & { kind: 'text' }, items = this.itemsOf(p), how: Quoting = 'found'): Part[] {
     return p.parts.map((q, i) => ({ items: items[i], runs: how === 'found' ? runs(items[i], q.range) : [{ range: q.range, quoted: how === 'all' }] }));
   }
   private kept: { p: Picked; items: TextItem[][] } | null = null;
@@ -521,24 +658,25 @@ export class ReaderView extends FileView {
 
   /** Closes whatever is open, one thing at a time. */
   protected escape(): boolean {
+    if (this.card.close()) return true;
     if (this.spine?.close()) return true;
     if (this.field) { this.unfind(); return true; }
     if (this.zoom) { this.fitColumn(); return true; }
     return false;
   }
 
-  contents(): void { if (this.doc) this.spine?.contents(); }
+  contents(): void { if (this.doc) { this.card.close(); this.spine?.contents(); } }
 
   find(): void {
     if (!this.doc) return;
     if (this.field) { const i = this.field.querySelector('input')!; i.focus(); i.select(); return; }
-    this.spine?.close();
-    const f = this.field = this.contentEl.createDiv({ cls: 'pdfr-find' }), i = f.createEl('input', { type: 'text', attr: { placeholder: 'Search', 'aria-label': 'Search in this PDF', spellcheck: 'false' } }), n = f.createSpan({ attr: { 'aria-live': 'polite' } });
+    this.spine?.close(); this.card.close();
+    const f = this.field = this.contentEl.createDiv({ cls: 'pdfr-find' }), i = f.createEl('input', { type: 'text', attr: { placeholder: 'Search', 'aria-label': `Search in this ${this.noun}`, spellcheck: 'false' } }), n = f.createSpan({ attr: { 'aria-live': 'polite' } });
     const doc = this.doc, from = this.current(), sizes = this.sizes;
     let gone = false, asked = '';
     const say = (): void => { n.setText(!asked ? '' : s.hits.length ? `${s.at + 1} of ${s.hits.length}` : 'None'); };
-    const show = (): void => { const h = s.hits[s.at]; if (!h) return; if (!gone) { gone = true; void this.jump(h.page, h.y); } else void this.go(h.page, h.y); this.drawHits(); };
-    const s = this.search = new Search({ pages: doc.pages, items: (p) => doc.items(p), height: (p) => sizes[p - 1].h }, (hits: Hit[], done) => {
+    const show = (): void => { const h = s.hits[s.at]; if (!h) return; this.sought = h; if (!gone) { gone = true; void this.jump(h.page, h.y); } else void this.go(h.page, h.y); this.drawHits(); };
+    const s = this.search = new Search({ pages: doc.pages, deep: doc.deep, items: (p) => doc.items(p), height: (p) => sizes[p - 1].h }, (hits: Hit[], done) => {
       // Not back to the start of the book: the next one from where you are.
       if (done && hits.length && asked) { const k = hits.findIndex((h) => h.page >= from); s.at = Math.max(0, k); }
       if (done || hits.length) say(); else n.setText('');
@@ -562,15 +700,26 @@ export class ReaderView extends FileView {
   }
 
   /** Lines under what was found, on the pages that stand here now. */
-  private drawHits(): void {
+  protected drawHits(): void {
     const now = this.search?.hits[this.search.at];
     for (const p of this.drawn.values()) {
       for (const e of Array.from(p.sheet.querySelectorAll('.pdfr-hit'))) e.remove();
       for (const h of this.search?.hits ?? []) {
         if (h.page !== p.page) continue;
-        for (const { box } of shape(rows(p.words(), h.range))) this.put(p.sheet.createDiv({ cls: `pdfr-hit${h === now ? ' is-now' : ''}` }), box);
+        for (const { box } of shape(p.rows(h.range), p.flat)) {
+          const e = this.put(p.sheet.createDiv({ cls: `pdfr-hit${h === now ? ' is-now' : ''}` }), box);
+          if (h === this.sought) { this.sought = null; this.aside(e); }
+        }
       }
     }
+  }
+  /** What the search has gone to and has not shown yet. */
+  private sought: Hit | null = null;
+  /** On a page wider than the pane: moves it sideways until this can be seen. */
+  private aside(e: Element | null): void {
+    if (!this.wide || !e) return;
+    const r = e.getBoundingClientRect(), s = this.scroll.getBoundingClientRect();
+    if (r.left < s.left + LEFT || r.right > s.right - MAP) this.scroll.scrollLeft += r.left - s.left - s.width * 0.25;
   }
   /** Lays an element over a part of the sheet. */
   put(e: HTMLElement, b: Box): HTMLElement { Object.assign(e.style, { left: `${b.x * 100}%`, top: `${b.y * 100}%`, width: `${b.w * 100}%`, height: `${b.h * 100}%` }); return e; }
@@ -578,7 +727,7 @@ export class ReaderView extends FileView {
   /** The column under the pointer as wide as the pane; again, and the page is back. What you point at stays there. */
   fitColumn(): void {
     if (!this.doc) return;
-    const r = this.scroll.getBoundingClientRect(), at = this.pointer ?? { x: r.left + r.width / 3, y: r.top + r.height / 3 }, dy = at.y - r.top, p = this.pageAt(at.y);
+    const r = this.scroll.getBoundingClientRect(), at = this.pointer ?? { x: r.left + r.width / 3, y: r.top + r.height / 3 }, dy = at.y - r.top, p = this.pageAt(at.y), was = this.zoom;
     if (this.zoom) this.zoom = null;
     else {
       if (!p) return;
@@ -589,6 +738,8 @@ export class ReaderView extends FileView {
     const here = this.place(dy);
     this.layout();
     this.stand(here, dy);
+    // Back on a page wider than the pane: the same column is in sight.
+    if (was && this.wide) { const d = this.dims[here.page - 1]; this.scroll.scrollLeft = d.left + (was.x0 - d.crop.x) / d.crop.w * d.w - LEFT; }
     this.update();
   }
 
@@ -605,7 +756,7 @@ export class ReaderView extends FileView {
     return { page: a + 1, y: d.crop.y + (y - d.top) / d.h * d.crop.h };
   }
 
-  pageAt(clientY: number): PageEl | null {
+  pageAt(clientY: number): Sheet | null {
     const r = this.scroll.getBoundingClientRect();
     return this.drawn.get(this.place(clientY - r.top).page) ?? null;
   }
@@ -631,15 +782,16 @@ export class ReaderView extends FileView {
     });
   }
 
-  private refuse(file: TFile, kind: DocError['kind']): void {
+  protected refuse(file: TFile, kind: DocError['kind']): void {
     // Obsidian's viewer asks for the password. Not from inside the opening of this tab, which is still going on.
     if (kind === 'password') { window.setTimeout(() => void this.leaf.setViewState({ type: 'pdf', state: { file: file.path }, active: true })); return; }
     const m = this.contentEl.createDiv({ cls: 'pdfr-message' });
-    m.createDiv({ text: 'This PDF is damaged and cannot be opened.' });
+    m.createDiv({ text: kind === 'locked' ? 'This book is copy protected and cannot be opened here.' : `This ${this.noun} is damaged and cannot be opened.` });
   }
 
   /** Looks at some pages, small: where their ink is, how large their type is. */
-  private async study(doc: Doc, pages: number[], gone: () => boolean): Promise<void> {
+  protected async study(source: Source, pages: number[], gone: () => boolean): Promise<void> {
+    const doc = source as Doc;
     for (const page of pages) {
       if (page > doc.pages || this.facts.some((f) => f.page === page)) continue;
       try {
@@ -663,55 +815,62 @@ export class ReaderView extends FileView {
   }
 
   /** Sizes and places of all pages, for the pane, the reading size and the crop as they are now. */
-  private layout(): void {
+  protected layout(): void {
     const width = this.scroll.clientWidth, room = Math.max(120, width - MAP - 2 * LEFT), original = !!this.state.original;
     const font = this.font(), type = this.facts.filter((f) => f.letters), usual = this.sizes[(type[0] ?? this.facts[0] ?? { page: 1 }).page - 1];
     const side = (page: number): Box => (original || !this.cut ? WHOLE : page % 2 ? this.cut.odd.box : this.cut.even.box);
     const begins = (odd: number): number | null => middle(this.facts.filter((f) => f.page % 2 === odd && f.left !== null).map((f) => f.left!)) || null;
     const face = original ? { odd: 0, even: 0, w: 1 } : facing({ box: side(1), left: begins(1) }, { box: side(2), left: begins(0) });
-    const cropW = face.w, size = this.host.data.size ?? 1;
+    const cropW = face.w, size = this.host.data.size ?? 1, fit = fitOf(this.state.fit), high = Math.max(120, this.scroll.clientHeight - 2 * TOP);
     const bodyPt = middle(type.map((f) => f.body)), letters = middle(type.map((f) => f.letters!));
     // Without text there is no type to go by: a line of about 40 ems.
     const w = bodyPt ? pageWidth({ pagePt: usual.w, cropW, bodyPt, xHeight: letters, noteXHeightPx: font.ex, panePx: room, size }) : Math.min(room, font.em * 40 * size);
-    const best = bodyPt ? font.ex * size / (bodyPt * letters) : w / (usual.w * cropW), usualScale = w / (usual.w * cropW), left = Math.max(LEFT, (width - w) / 2 - 8);
+    const best = bodyPt ? font.ex * size / (bodyPt * letters) : w / (usual.w * cropW), one = bodyPt ? font.ex / (bodyPt * letters) : font.em * 40 / (usual.w * cropW), free = typeof fit === 'number';
+    const usualScale = fit === undefined ? w / (usual.w * cropW) : free ? one * (fit as number) : Math.min(room / (usual.w * cropW), fit === 'page' ? high / (usual.h * side(1).h) : Infinity), shownW = usual.w * cropW * usualScale, left = Math.max(LEFT, (width - shownW) / 2 - 8);
+    let zoomed = 0;
     const pages = this.sizes.map((s, i) => {
       const like = Math.abs(s.w / s.h - usual.w / usual.h) < 0.02 * usual.w / usual.h, base = like ? side(i + 1) : WHOLE, ink = this.inks.get(i + 1);
       const crop = original || !this.cut ? WHOLE : ink ? cropFor(i + 1, ink, this.cut) : base;
       if (this.zoom && like) {
-        const z = this.zoom, wide = z.x1 - z.x0, scale = Math.min(room / (usual.w * wide), best * 1.08), x = Math.max(0, z.x0 - 0.009), l = LEFT + Math.max(0, (room - wide * s.w * scale) / 2);
+        const z = this.zoom, wide = z.x1 - z.x0, scale = Math.min(room / (usual.w * wide), Math.max(best, free ? usualScale : 0) * 1.08), x = Math.max(0, z.x0 - 0.009), l = LEFT + Math.max(0, (room - wide * s.w * scale) / 2);
         const part = { ...crop, x, w: Math.min(Math.max(crop.x + crop.w, z.x1 + 0.009) - x, (width - MAP - l) / (s.w * scale)) };
+        zoomed = scale;
         return { left: l, w: s.w * part.w * scale, h: s.h * part.h * scale, scale, crop: part };
       }
-      const scale = Math.min(usualScale, room / (s.w * crop.w)), cw = s.w * crop.w * scale;
+      const scale = free ? usualScale : Math.min(usualScale, room / (s.w * crop.w), fit === 'page' ? high / (s.h * crop.h) : Infinity), cw = s.w * crop.w * scale;
       // A page shown wider keeps its text where the other pages have it, if there is room.
       const x = like ? left + ((i % 2 ? face.even : face.odd) - base.x + crop.x) * s.w * scale : (width - cw) / 2 - 8;
       return { left: Math.max(LEFT, Math.min(x, width - MAP - cw)), w: cw, h: s.h * crop.h * scale, scale, crop };
     });
     const { tops, total } = spread(pages, TOP, GAP);
     this.dims = pages.map((p, i) => ({ ...p, top: tops[i] }));
+    this.stands = { scale: zoomed || usualScale, one }; this.usualW = shownW * (zoomed || usualScale) / usualScale;
+    const most = Math.max(...pages.map((p) => p.left + p.w)) + MAP;
+    this.wide = most > width + 1;
+    this.scroll.toggleClass('pdfr-wide', this.wide); this.inner.style.width = this.wide ? `${most}px` : '';
     this.inner.style.height = `${total + this.scroll.clientHeight * 0.5}px`;
     for (const p of this.drawn.values()) p.place(this.dims[p.page - 1]);
   }
 
   /** Changes the layout and keeps the words you are reading where they are. */
-  private anchored(change: () => void): void {
+  protected anchored(change: () => void): void {
     const dy = this.scroll.clientHeight * 0.35, at = this.place(dy);
     change();
     this.stand(at, dy);
     this.update();
   }
 
-  private offset(at: Place): number { const d = this.dims[at.page - 1]; return d.top + (Math.max(at.y, d.crop.y - GAP / d.h * d.crop.h) - d.crop.y) / d.crop.h * d.h; }
-  private stand(at: Place, dy = 0): void { this.scroll.scrollTop = at.page === 1 && at.y < 0 ? 0 : this.offset(at) - dy; }
+  protected offset(at: Place): number { const d = this.dims[at.page - 1]; return d.top + (Math.max(at.y, d.crop.y - GAP / d.h * d.crop.h) - d.crop.y) / d.crop.h * d.h; }
+  protected stand(at: Place, dy = 0): void { this.scroll.scrollTop = at.page === 1 && at.y < 0 ? 0 : this.offset(at) - dy; }
 
   /** What the note of this PDF says about it when the PDF is closed. */
-  private tell(): void {
-    const page = this.current(), l = this.label(page), path = this.file!.path;
+  protected tell(): void {
+    const page = this.current(), l = this.here(), path = this.file!.path;
     for (const r of Object.values(this.host.data.files ?? {})) if (r !== this.state && r.file === path) delete r.file;
-    Object.assign(this.state, { file: path, pages: this.doc!.pages, label: l.sure ? l.text : `pdf p ${page}` });
+    Object.assign(this.state, { file: path, pages: this.doc!.pages, label: l.as ?? (l.sure ? l.text : `pdf p ${page}`) });
   }
 
-  private scrolled(): void {
+  protected scrolled(): void {
     if (!this.doc) return;
     Object.assign(this.state, this.place());
     this.update();
@@ -725,17 +884,24 @@ export class ReaderView extends FileView {
   }
 
   /** Puts the pages near you in place, takes the others away, and draws what is missing, nearest first. */
-  private update(): void {
+  protected update(): void {
     const t = this.scroll.scrollTop, h = this.scroll.clientHeight, mid = t + h / 2;
     const off = (i: number): number => { const d = this.dims[i]; return Math.max(0, d.top - mid, mid - d.top - d.h); };
-    const seen = this.dims.map((_, i) => i).filter((i) => off(i) < h * 1.5).sort((a, b) => off(a) - off(b)).slice(0, MOST).map((i) => i + 1);
+    const seen = this.dims.map((_, i) => i).filter((i) => off(i) < h * 1.5).sort((a, b) => off(a) - off(b)).slice(0, this.most).map((i) => i + 1);
     for (const [n, p] of this.drawn) if (!seen.includes(n)) { p.drop(); this.drawn.delete(n); }
-    for (const n of seen) if (!this.drawn.has(n)) { const p = new PageEl(this.doc!, n, this.inner); p.place(this.dims[n - 1]); this.drawn.set(n, p); }
+    for (const n of seen) if (!this.drawn.has(n)) { const p = this.make(n); p.place(this.dims[n - 1]); this.drawn.set(n, p); }
     void this.pump(seen);
     this.spine?.move();
-    this.panel?.at(this.current());
+    this.panel?.at(this.current(), this.spot());
   }
 
+  /** What the drawing of a page tells about its crop. */
+  protected inked(p: Sheet, ink: Ink): void {
+    if (this.inks.has(p.page)) return;
+    this.inks.set(p.page, ink);
+    const c = this.cut && !this.state.original && !this.zoom ? cropFor(p.page, ink, this.cut) : p.crop;
+    if (c.x !== p.crop.x || c.y !== p.crop.y || c.w !== p.crop.w || c.h !== p.crop.h) this.anchored(() => this.layout());
+  }
   private next: number[] = [];
   private async pump(order: number[]): Promise<void> {
     this.next = order;
@@ -743,16 +909,11 @@ export class ReaderView extends FileView {
     this.pumping = true;
     try {
       for (;;) {
-        const p = this.next.map((n) => this.drawn.get(n)).find((p) => p && p.scale !== this.dims[p.page - 1].scale);
+        const p = this.next.map((n) => this.drawn.get(n)).find((p) => p && p.scale !== this.dims[p.page - 1].scale && !(this.pinching && p.scale));
         if (!p) return;
         this.painting = true;
         this.panel?.hold();
-        await p.draw((ink) => {
-          if (this.inks.has(p.page)) return;
-          this.inks.set(p.page, ink);
-          const c = this.cut && !this.state.original && !this.zoom ? cropFor(p.page, ink, this.cut) : p.crop;
-          if (c.x !== p.crop.x || c.y !== p.crop.y || c.w !== p.crop.w || c.h !== p.crop.h) this.anchored(() => this.layout());
-        });
+        await p.draw((ink) => this.inked(p, ink));
         this.drawHighlights();
         this.glowing();
         if (this.search) this.drawHits();
@@ -761,7 +922,7 @@ export class ReaderView extends FileView {
   }
 
   /** Height of a small letter and width of an em in the text of your notes, in pixels. */
-  private font(): { ex: number; em: number } {
+  protected font(): { ex: number; em: number } {
     const e = this.contentEl.createDiv({ cls: 'pdfr-font' }), r = e.getBoundingClientRect();
     e.remove();
     return { ex: r.height || 7.5, em: r.width || 16 };

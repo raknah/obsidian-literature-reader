@@ -17,7 +17,7 @@ export class AddWindow extends Modal {
   onOpen(): void {
     const o = this.o, then = <A extends unknown[]>(f: (...a: A) => void) => (...a: A): void => { this.close(); f(...a); };
     this.modalEl.addClass('pdfr-window'); this.setTitle('Add to your library');
-    const first = { name: 'Choose a PDF', small: Platform.isMobile ? 'From your files' : 'From this Mac, or drop it here', take: then(() => o.onPdf()) };
+    const first = { name: 'Choose a PDF or EPUB', small: Platform.isMobile ? 'From your files' : 'From this Mac, or drop it here', take: then(() => o.onPdf()) };
     const along = (go: (pdf: Ready | null) => void): void => { if (this.pdf) void this.pdf.then(go); else go(null); };
     const options: WhichOptions = { notes: o.notes, search: o.search, words: '', now: false, head: false, first, onWork: (w) => { looking(this.contentEl); along((pdf) => { void o.onWork(w, pdf).finally(() => this.close()); }); }, onNote: then((path) => along((pdf) => o.onNote(path, pdf))), onHand: o.onHand && then(() => along((pdf) => o.onHand!(pdf))) };
     this.stop = openWhich(this.contentEl, options);
@@ -29,7 +29,7 @@ export class AddWindow extends Modal {
         const says = row.createSpan({ attr: { role: 'status' } });
         says.createEl('b', { text: name }); says.createSpan({ text: ' goes with the one you choose' });
         row.createEl('button', { text: 'Remove', attr: { 'aria-label': `Remove ${name}` } }).addEventListener('click', () => { this.pdf = null; draw(); field.focus(); });
-      } else if (field.value.trim()) row.createEl('button', { cls: 'pdfr-other', text: 'Add its PDF too' }).addEventListener('click', () => o.fromDisk(take));
+      } else if (field.value.trim()) row.createEl('button', { cls: 'pdfr-other', text: 'Add its file too' }).addEventListener('click', () => o.fromDisk(take));
     };
     const take = (f: File): void => {
       const mine = this.pdf = o.ready(f).catch(() => null);

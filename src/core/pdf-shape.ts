@@ -22,13 +22,13 @@ export function rows(words: Word[], s: Span): Row[] {
   return out.map(({ x0, x1, y0, y1 }) => ({ x0, x1, y0, y1 }));
 }
 
-/** Boxes to draw; `round` goes clockwise from the top left. */
-export function shape(r: Row[]): { box: Box; round: [boolean, boolean, boolean, boolean] }[] {
+/** Boxes to draw; `round` goes clockwise from the top left. `flat`: how much less of its height a pixel is than on a page, for a whole chapter of a book. */
+export function shape(r: Row[], flat = 1): { box: Box; round: [boolean, boolean, boolean, boolean] }[] {
   const meet = (a: Row | undefined, b: Row | undefined): boolean => !!a && !!b && b.y0 > a.y0 && b.y0 - a.y1 < (a.y1 - a.y0) * 0.95 && a.x0 < b.x1 && a.x1 > b.x0;
   const PAD = 0.004, E = 0.005;
   return r.map((l, i) => {
     const u = meet(r[i - 1], l) ? r[i - 1] : null, d = meet(l, r[i + 1]) ? r[i + 1] : null;
-    const top = u ? (u.y1 + l.y0) / 2 : l.y0 - 0.0015, end = d ? (l.y1 + d.y0) / 2 : l.y1 + 0.0015;
+    const top = u ? (u.y1 + l.y0) / 2 : l.y0 - 0.0015 * flat, end = d ? (l.y1 + d.y0) / 2 : l.y1 + 0.0015 * flat;
     return {
       box: { x: l.x0 - PAD, y: top, w: l.x1 - l.x0 + 2 * PAD, h: end - top },
       round: [!u || l.x0 < u.x0 - E, !u || l.x1 > u.x1 + E, !d || l.x1 > d.x1 + E, !d || l.x0 < d.x0 - E],

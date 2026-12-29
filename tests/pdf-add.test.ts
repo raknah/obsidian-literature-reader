@@ -67,8 +67,8 @@ test('Enter takes the first: the note is made from it, the PDF moves to its name
   shelf = [{ title: 'Conceptual Mathematics', author_name: ['F. William Lawvere'], first_publish_year: 1991, editions: { docs: [{ title: 'Conceptual Mathematics', publish_date: ['2009'], isbn: ['9780521894852'] }] } }];
   const s = start({ '9780521894852': { title: 'Conceptual Mathematics', authors: [{ name: 'F. William Lawvere' }], publish_date: '2009' } }); await s.p.adding.addPdf(file('Conceptual Mathematics - Lawvere.pdf')); await rest(10);
   s.which().contentEl.querySelector('input').fire('keydown', { key: 'Enter' }); await rest(10);
-  assert.deepEqual(s.paths(), ['covers/Conceptual Mathematics.webp', 'files/papers/lawvere2009conceptual/lawvere2009conceptual.pdf', 'lit/@lawvere2009conceptual.md']); assert.equal(s.which(), undefined);
-  assert.match(s.app.text('lit/@lawvere2009conceptual.md'), /\ncover: covers\/Conceptual Mathematics\.webp\n/);
+  assert.deepEqual(s.paths(), ['books/Conceptual Mathematics.md', 'covers/Conceptual Mathematics.webp', 'covers/lawvere2009conceptual/lawvere2009conceptual.pdf']); assert.equal(s.which(), undefined);
+  assert.match(s.app.text('books/Conceptual Mathematics.md'), /\naliases:\n {2}- "@lawvere2009conceptual"\n[\s\S]*\ncover: covers\/Conceptual Mathematics\.webp\n/);
 });
 test('offline: the question, and Decide later makes a note with the title only', async () => {
   lib.text = () => PAPER; offline = true; const s = start({ [DOI]: csl('A common anomaly across mouse models') }); await s.p.adding.addPdf(file('The Order of Time - Rovelli.pdf')); await rest(10);
@@ -108,8 +108,8 @@ test('a PDF in the vault without a note asks once, sends nothing by itself, and 
 });
 test('by hand: the form has the title, and its answer makes the note', async () => {
   const s = start(); await s.p.adding.addPdf(file('Order of Time - Rovelli.pdf')); await rest(10); s.which().contentEl.button('Fill in by hand').fire('click'); const f = s.forms[0]; assert.deepEqual([f.csl.title, f.csl.type], ['Order of Time', 'article-journal']); assert.equal(s.paths().length, 1);
-  await f.save({ type: 'book', title: 'The Order of Time', author: [{ given: 'Carlo', family: 'Rovelli' }], issued: { 'date-parts': [[2018]] } }); await rest(10); assert.equal(s.which(), undefined); assert.ok(s.note('lit/@rovelli2018order.md'));
-  const t = s.app.text('lit/@rovelli2018order.md'); assert.match(t, /\ntype:\n {2}- "\[\[books\]\]"\ntitle: The Order of Time\n/); assert.match(t, /\npdf: "\[\[rovelli2018order\.pdf\]\]"\n---\n\n# \[\[rovelli2018order\.pdf\|PDF\]\]\n\n## Notes\n$/);
+  await f.save({ type: 'book', title: 'The Order of Time', author: [{ given: 'Carlo', family: 'Rovelli' }], issued: { 'date-parts': [[2018]] } }); await rest(10); assert.equal(s.which(), undefined); assert.ok(s.note('books/The Order of Time.md'));
+  const t = s.app.text('books/The Order of Time.md'); assert.match(t, /^---\ntitle: The Order of Time\n[\s\S]*\ntype:\n {2}- "\[\[books\]\]"\n/); assert.match(t, /\npdf: "\[\[rovelli2018order\.pdf\]\]"\n---\n\n# \[\[rovelli2018order\.pdf\|PDF\]\]\n\n$/);
 });
 test('Find the reference is there from the note as well as from the PDF', async () => {
   const s = start({}, { 'files/a.pdf': '', 'lit/@a.md': '---\npdf: "[[a.pdf]]"\n---\n', 'other.md': '' }), l = s.app.workspace.getLeaf(); await l.openFile(s.app.file('files/a.pdf'), {});
@@ -167,24 +167,24 @@ test('a look-up ends while you work in another tab: you stay there', async () =>
 const JPG = (() => { const a = new Uint8Array(5000); a.set([0xff, 0xd8, 0xff]); return a.buffer; })();
 const BREATH = { title: 'Breath', author_name: ['James Nestor'], first_publish_year: 2020, cover_i: 7, key: '/works/OL1W' };
 test('a book without a PDF: your book template, a cover, no heading; the same book again opens it', async () => {
-  shelf = [BREATH]; covers = { '/b/id/7-L': JPG };
+  shelf = [BREATH]; covers = { '/b/id/7.jpg': JPG };
   const s = start({ editions: [{ title: 'Breath', publish_date: '2020', isbn_13: ['9780735213616'] }], '9780735213616': { title: 'Breath', subtitle: 'The New Science', authors: [{ name: 'James Nestor' }], publish_date: '2020', publishers: [{ name: 'Riverhead' }] } });
   const hits: any[] = []; await s.p.library.search('breath nestor', (w: any[]) => { hits.splice(0, 9, ...w); }); const n = await s.p.adding.addWork(hits[0]);
-  assert.equal(n.path, 'books/Breath The New Science.md'); assert.deepEqual(s.paths(), ['books/Breath The New Science.md', 'covers/Breath The New Science.jpg']); assert.ok(s.note(n.path));
-  assert.match(s.app.text(n.path), /^---\ntitle: "Breath: The New Science"\nauthor\(s\):\n {2}- "\[\[James Nestor\]\]"\npublished: 2020\ntype:\n {2}- "\[\[books\]\]"\npublisher: Riverhead\nid: nestor2020breath\nISBN: "9780735213616"\ntags:\n {2}- literature\nrelated:\nlinks:\nrating:\nreading-status:\ncreated: \d{4}-\d\d-\d\d\ncover: covers\/Breath The New Science\.jpg\n---\n\n$/);
+  assert.equal(n.path, 'books/Breath.md'); assert.deepEqual(s.paths(), ['books/Breath.md', 'covers/Breath The New Science.jpg']); assert.ok(s.note(n.path));
+  assert.match(s.app.text(n.path), /^---\ntitle: "Breath: The New Science"\naliases:\n {2}- "@nestor2020breath"\n {2}- "Breath: The New Science"\nauthor\(s\):\n {2}- "\[\[James Nestor\]\]"\npublished: 2020\ntype:\n {2}- "\[\[books\]\]"\npublisher: Riverhead\nid: nestor2020breath\nISBN: "9780735213616"\ntags:\n {2}- literature\nrelated:\nlinks:\nrating:\nreading-status:\ncreated: \d{4}-\d\d-\d\d\ncover: covers\/Breath The New Science\.jpg\n---\n\n$/);
   assert.equal(await s.p.adding.addWork(hits[0]), n); assert.equal(s.paths().length, 2);
 });
 test('the cover is the one of this edition, not the Spanish one the catalogue shows for the work', async () => {
   const other = (n: number): ArrayBuffer => { const a = new Uint8Array(5000 + n); a.set([0xff, 0xd8, 0xff]); return a.buffer; };
-  const w = (title: string): any => ({ key: 'k', type: 'book', title, authors: [], year: '2018', work: '/works/OL1W', picture: 'https://covers.openlibrary.org/b/id/7-L.jpg', csl: { type: 'book', title, ISBN: '9781683249122' } });
+  const w = (title: string): any => ({ key: 'k', type: 'book', title, authors: [], year: '2018', work: '/works/OL1W', picture: 'https://covers.openlibrary.org/b/id/7.jpg', csl: { type: 'book', title, ISBN: '9781683249122' } });
   const s = start({ editions: [{ title: 'El orden del tiempo', covers: [7], languages: [{ key: '/languages/spa' }] }, { title: 'The Order of Time', covers: [-1, 9], languages: [{ key: '/languages/eng' }] }] }), size = (p: string): number => s.app.file(p).stat.size;
-  covers = { '/b/id/7-L': other(7), '/b/id/9-L': other(9), '/b/isbn/9781683249122': other(1) }; assert.equal(size(await s.p.library.cover(w('The Order of Time'))), 5001);
-  delete covers['/b/isbn/9781683249122']; assert.equal(size(await s.p.library.cover(w('The Order'))), 5009); delete covers['/b/id/9-L']; assert.equal(size(await s.p.library.cover(w('The Order of'))), 5007);
+  covers = { '/b/id/7.jpg': other(7), '/b/id/9.jpg': other(9), '/b/isbn/9781683249122': other(1) }; assert.equal(size(await s.p.library.cover(w('The Order of Time'))), 5001);
+  delete covers['/b/isbn/9781683249122']; assert.equal(size(await s.p.library.cover(w('The Order'))), 5009); delete covers['/b/id/9.jpg']; assert.equal(size(await s.p.library.cover(w('The Order of'))), 5007);
 });
 test('a book you have from before, without ISBN or key: the catalogue\'s one is recognised by title and author', async () => {
   const s = start({ '9780735213616': { title: 'Breath', subtitle: 'The New Science', authors: [{ name: 'James Nestor' }], publish_date: '2020' } }, { 'books/Breath.md': '---\ntitle: "Breath"\nauthor(s): [ [[James Nestor]], [[X Y]] ]\npublished: 2020\n---\n', 'books/Yoga.md': '---\ntitle: "Yoga"\nauthor(s): [ [[B. K. S. Iyengar]], [[X Y]] ]\n---\n', 'Breath.md': '' });
   assert.equal((await s.p.adding.addWork({ key: '', type: 'book', title: 'Breath', authors: ['James Nestor'], year: '2020', id: '9780735213616', csl: null })).path, 'books/Breath.md'); assert.equal(s.paths().length, 3);
-  assert.equal((await s.p.adding.addWork({ key: '', type: 'book', title: 'Yoga', authors: ['Mircea Eliade'], year: '1936', csl: null })).path, 'books/Yoga 2.md');
+  assert.equal((await s.p.adding.addWork({ key: '', type: 'book', title: 'Yoga', authors: ['Mircea Eliade'], year: '1936', csl: null })).path, 'books/Yoga (Eliade).md');
 });
 test('a paper without a PDF: a literature note; two of the same key do not meet', async () => {
   papers = [{ DOI, title: ['A common anomaly across mouse models'], type: 'journal-article', author: [{ family: 'Noel' }], issued: { 'date-parts': [[2025]] } }, { DOI: '10.1/z', title: ['Something about lamps'] }];
@@ -224,7 +224,7 @@ test('nothing is copied or changed: no PDF, the PDF of another note, a note whos
   lib.text = () => PAPER; const other = '---\ntitle: Other\npdf: "[[o.pdf]]"\n---\n', lost = OWN.replace('id:', 'pdf: "[[gone.pdf]]"\nid:');
   const s = start({ [DOI]: csl('A common anomaly across mouse models') }, { 'lit/@a.md': OWN, 'lit/@o.md': other, 'files/papers/o.pdf': '%PDF-1.7 same', 'lit/@lost.md': lost }), all = s.paths(), a = s.app.file('lit/@a.md'); lies(s, 'files/papers/o.pdf', '%PDF-1.7 same');
   assert.equal(await s.p.adding.ready(file('a.pdf', 'text')), null); assert.match(notices.splice(0).join(), /is not a PDF/);
-  await s.p.adding.attach(a, await s.p.adding.ready(file('again.pdf', '%PDF-1.7 same'))); assert.match(notices.splice(0).join(), /as the PDF of @o/);
+  await s.p.adding.attach(a, await s.p.adding.ready(file('again.pdf', '%PDF-1.7 same'))); assert.match(notices.splice(0).join(), /as the file of @o/);
   await s.p.adding.attach(s.app.file('lit/@lost.md'), await s.p.adding.ready(file('new.pdf'))); assert.match(notices.splice(0).join(), /pdf of @lost is not empty/);
   assert.deepEqual(s.paths(), all); assert.equal(s.app.text('lit/@a.md'), OWN); assert.equal(s.app.text('lit/@o.md'), other); assert.equal(s.app.text('lit/@lost.md'), lost);
 });
@@ -243,8 +243,8 @@ test('one catalogue is down: the other one still answers; both down: you are tol
   await s.p.library.search('breath', (w: any[]) => got.push(...w)); assert.equal(got[0].title, 'Breath'); offline = true; await assert.rejects(s.p.library.search('breath', () => {}));
 });
 test('a cover you have is used and stays; one that does not come costs nothing; a page of words is no cover while there is a better one', async () => {
-  const s = start({}, { 'covers/Breath.png': 'his' }), w = { key: 'k', type: 'book', title: 'Breath: The New Science', authors: [], year: '', csl: { type: 'book', title: 'Breath: The New Science' }, picture: 'https://covers.openlibrary.org/b/id/7-L.jpg' };
-  covers = { '/b/id/7-L': JPG }; assert.equal(await s.p.library.cover(w), 'covers/Breath.png'); assert.deepEqual(sent, []); assert.equal(s.app.text('covers/Breath.png'), 'his');
+  const s = start({}, { 'covers/Breath.png': 'his' }), w = { key: 'k', type: 'book', title: 'Breath: The New Science', authors: [], year: '', csl: { type: 'book', title: 'Breath: The New Science' }, picture: 'https://covers.openlibrary.org/b/id/7.jpg' };
+  covers = { '/b/id/7.jpg': JPG }; assert.equal(await s.p.library.cover(w), 'covers/Breath.png'); assert.deepEqual(sent, []); assert.equal(s.app.text('covers/Breath.png'), 'his');
   const page = (cover: boolean) => async () => ({ data: new TextEncoder().encode('page').buffer, cover }), x = { ...w, title: 'Another' };
   assert.equal(await s.p.library.cover(x, page(false)), 'covers/Another.jpg'); covers = {}; assert.equal(await s.p.library.cover({ ...x, title: 'Third' }, page(false)), 'covers/Third.webp'); assert.equal(await s.p.library.cover({ ...x, title: 'Fourth' }, page(true)), 'covers/Fourth.webp'); assert.equal(await s.p.library.cover({ ...x, title: 'Fifth' }), null);
 });

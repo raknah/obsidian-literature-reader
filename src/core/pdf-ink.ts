@@ -88,3 +88,16 @@ export function isPhoto(px: Pixels, w: number, h: number, whole = false): boolea
   for (let y = 0; y < h; y++) { at(Math.min(2, w - 1), y); at(Math.max(0, w - 3), y); }
   return white < n * 0.5;
 }
+
+/**
+ * A picture inside a book that can take your paper: light, as a photograph seldom is, and in flat areas, as a pale one (a
+ * stained section) is not. The limits lie in the gaps measured on 489 pictures of a textbook, photographs at most .39 light.
+ */
+export function isDrawn(px: Pixels, w: number, h: number): boolean {
+  let light = 0, flat = 0;
+  for (let i = 0; i < w * h * 4; i += 4) {
+    if (px[i] + px[i + 1] + px[i + 2] > 450) light++;
+    if (i % (w * 4) && Math.abs(px[i] - px[i - 4]) + Math.abs(px[i + 1] - px[i - 3]) + Math.abs(px[i + 2] - px[i - 2]) <= 6) flat++;
+  }
+  return light >= w * h * 0.6 && flat >= (w - 1) * h * 0.4;
+}

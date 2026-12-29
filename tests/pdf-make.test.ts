@@ -79,7 +79,7 @@ function settings() {
   const app = vault({ [`${T}/note-tag.md`]: TAG, 'a.pdf': '' }), saved: any[] = [];
   app.viewRegistry = { unregisterExtensions() {}, registerExtensions() {} }; app.plugins.enabledPlugins = new Set(); app.workspace.openLinkText = async () => {};
   const p = new Reader(app); p.data = his(); p.saveData = async (d: any) => { saved.push(JSON.parse(JSON.stringify(d))); }; p.wire(); p.scans.tesseract = async () => null;
-  const tab = new ReaderSettings(app, p); tab.display();
+  const tab = new ReaderSettings(app, p); tab.update();
   const field = (label: string) => { const f = tab.containerEl.all().find((e: any) => e.attrs['aria-label'] === label); if (!f) throw new Error(`no ${label}`); return f; };
   const put = async (label: string, v: string) => { const f = field(label); f.value = v; f.fire('change'); await rest(5); };
   return { p, tab, field, put, saved };

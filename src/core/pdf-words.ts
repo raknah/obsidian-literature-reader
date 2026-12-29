@@ -26,7 +26,7 @@ const linksIn = (text: string): PdfLink[] => [...text.matchAll(LINK)].flatMap((m
 
 /** One item of a list, or lines without an empty one between them, wherever in the note you have put them. */
 export function findWords(note: string, isPdf: IsPdf): Words[] {
-  if (!/\.pdf#/i.test(note)) return [];
+  if (!/\.(?:pdf|epub)#/i.test(note)) return [];
   const lines = linesOf(note), start = propertiesEnd(lines) + 1, out: Words[] = [], not = new Set<number>();
   for (const [a, b] of fences(lines, start)) for (let i = a; i <= b; i++) not.add(i);
   const marks = findCallouts(note, () => true);

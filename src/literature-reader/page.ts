@@ -1,6 +1,6 @@
 /** One page: the drawn sheet, shifted under the crop; photographs in their own colours; where its words are. */
 import { COLS, ROWS, WHOLE, inkOf, isPhoto, pictures, unseen } from '../core/pdf-ink.ts';
-import { grow } from '../core/pdf-select.ts';
+import { grow, nearest } from '../core/pdf-select.ts';
 import { shownWords } from '../core/pdf-layers.ts';
 import { fitWords, rows, type Row, type Word } from '../core/pdf-shape.ts';
 import { scanWords } from '../core/pdf-scan.ts';
@@ -18,6 +18,9 @@ export const LOOK = COLS * 6;
 /** More than this many pixels in one drawing gains nothing on a screen and costs a lot of memory. */
 const MOST = 18e6;
 const GOLD = '#ffb938';
+
+/** What stands on the screen for a page, or for a section of an EPUB. */
+export type Sheet = Pick<PageEl, 'page' | 'el' | 'sheet' | 'crop' | 'items' | 'scale' | 'wordless' | 'over' | 'links' | 'flat' | 'book' | 'place' | 'draw' | 'words' | 'near' | 'rows' | 'lines' | 'reread' | 'grown' | 'drop'>;
 
 export class PageEl {
   readonly page: number;
@@ -37,7 +40,11 @@ export class PageEl {
   wordless = false;
   /** Its text is unseen, over a scan: somebody's program has read it, perhaps wrongly. */
   over = false;
-  links: PageLink[] = [];
+  links: Pick<PageLink, 'url' | 'dest'>[] = [];
+  /** For `shape`. */
+  flat = 1;
+  /** Its text is typed, not read off a page. */
+  readonly book: boolean = false;
 
   constructor(doc: Doc, page: number, into: HTMLElement) {
     this.doc = doc; this.page = page;
@@ -83,6 +90,9 @@ export class PageEl {
   }
 
   words(): Word[] { return this.found; }
+  /** The word nearest to a point in fractions of the sheet; `tall` is its height by its width. */
+  near(x: number, y: number, tall: number): number { return nearest(this.found, x, y, tall); }
+  rows(r: Span): Row[] { return rows(this.found, r); }
   /** The printed lines of a passage. */
   lines(r: Span): Row[] { return rows(shownWords(this.items, this.found, r), r); }
   /** Tesseract has read this page: its words are here from now on. */

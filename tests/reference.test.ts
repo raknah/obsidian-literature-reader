@@ -14,7 +14,7 @@ const BUCH = { type: 'journal-article', title: 'Collagen Supplementation on Tend
 const YOGA = { title: 'Yoga', subtitle: 'immortality and freedom', authors: [{ name: 'Mircea Eliade' }], publishers: [{ name: 'Princeton University Press' }], publish_places: [{ name: 'Princeton, NJ' }], publish_date: '2009' };
 
 test('a DOI answer becomes the reference your notes hold: your dates, page, address, numbers as numbers', () => {
-  const p = properties(fromRegister(NOEL)!, 'noel2025common', '2026-12-25', { pdf: 'noel2025common.pdf' });
+  const p = properties(fromRegister(NOEL)!, 'noel2025common', '2026-12-25', { file: { as: 'pdf', link: 'noel2025common.pdf' } });
   assert.deepEqual(Object.keys(p), ['id', 'type', 'title', 'issued', 'page', 'URL', 'DOI', 'container-title', 'volume', 'number', 'language', 'tags', 'author', 'year', 'author(s)', 'created', 'citation', 'links', 'reading-status', 'rating', 'pdf']);
   assert.deepEqual([p.id, p.type, p.issued, p.page, p.URL, p.volume, p.number, p.year, p.tags, p.pdf], ['noel2025common', 'article-journal', { 'date-parts': [[2025, 7]] }, '1519-1532', 'https://www.nature.com/articles/s41593-025-01965-8', 28, 7, 2025, ['literature'], '[[noel2025common.pdf]]']);
   assert.deepEqual([p.author, p['author(s)']], [[{ family: 'Noel', given: 'Jean-Paul' }, { family: 'Balzani', given: 'Edoardo' }], ['[[Jean-Paul Noel]]', '[[Edoardo Balzani]]']]);
@@ -53,17 +53,21 @@ test('two catalogues, one book: the second author one of them forgot, but not th
   assert.equal(oneBook(lib('2', 'Yoga', 'Mircea Eliade'), lib('2', 'Yoga', 'Mircea Eliade', 'Willard R. Trask'), '')!.author!.length, 1);
   assert.equal(oneBook({ ...lib('3', 'X', 'A'), author: [] }, lib('3', 'X', 'Ann B'), '')!.author!.length, 1); assert.equal(oneBook(null, null, ''), null); assert.equal(oneBook(null, lib('3', 'X', 'A'), '')!.title, 'X');
 });
+test('an accent and its letter are one sign, or a link to the file would lead nowhere; an author is not your own editor', () => {
+  const b = fromOpenLibrary('1', { title: 'Ma\u0304lini\u0304', authors: [{ name: 'Somadeva Vasudeva' }] })!; assert.equal(b.title, 'M\u0101lin\u012b');
+  const editor = [{ given: 'Somadeva', family: 'Vasudeva' }, { literal: 'An Institute' }]; assert.equal('editor' in oneBook(b, { ...b, editor }, '')!, false); assert.deepEqual(oneBook(b, { ...b, editor: [...editor, { family: 'Doe' }] }, '')!.editor, [{ family: 'Doe' }]);
+});
 test('a preprint names its server, and an abstract does not begin with the word', () => {
   const p = fromRegister({ type: 'posted-content', title: 'Speech markers', publisher: 'openRxiv', institution: [{ name: 'bioRxiv' }], DOI: '10.1101/1', abstract: '<jats:title>Abstract</jats:title><jats:p>5-MeO-DMT works.</jats:p>' })!; assert.deepEqual([p.publisher, p.abstract], ['bioRxiv', '5-MeO-DMT works.']);
 });
 test('summaries and workbooks stand below the book', () => {
   assert.deepEqual(booksFirst(['Summary of BREATH', 'Breath', 'Workbook for Breath', 'Summary & Analysis of X', 'The Order of Time'].map((title) => ({ title }))).map((b) => b.title), ['Breath', 'The Order of Time', 'Summary of BREATH', 'Workbook for Breath', 'Summary & Analysis of X']);
 });
-test('a book: with a PDF as your literature notes, without one as your book template with id and ISBN', () => {
+test('a book: among the literature notes like a paper, among the books as your book template with its key, ISBN and other names', () => {
   const y = fromOpenLibrary('9780691142036', YOGA)!, p = properties(y, 'eliade2009yoga', '2026-12-25', { cover: 'files/books/Yoga.jpg' });
   assert.deepEqual(Object.keys(p), ['id', 'type', 'title', 'issued', 'title-short', 'publisher', 'publisher-place', 'tags', 'author', 'ISBN', 'published', 'year', 'author(s)', 'created', 'citation', 'related', 'links', 'reading-status', 'rating', 'cover']); assert.deepEqual([p.type, p.published, p.cover], [['[[books]]'], 2009, 'files/books/Yoga.jpg']);
-  const b = bookProperties(y, 'eliade2009yoga', '2026-12-25', 'files/books/Yoga.jpg');
-  assert.deepEqual(Object.keys(b), ['title', 'author(s)', 'published', 'type', 'publisher', 'id', 'ISBN', 'tags', 'related', 'links', 'rating', 'reading-status', 'created', 'cover']); assert.deepEqual([b.title, b.rating, b['author(s)']], ['Yoga: immortality and freedom', null, ['[[Mircea Eliade]]']]);
+  const b = bookProperties(y, 'eliade2009yoga', '2026-12-25', { cover: 'files/books/Yoga.jpg', file: { as: 'epub', link: 'eliade2009yoga.epub' }, name: 'Yoga' });
+  assert.deepEqual(Object.keys(b), ['title', 'aliases', 'author(s)', 'published', 'type', 'publisher', 'id', 'ISBN', 'publisher-place', 'tags', 'related', 'links', 'rating', 'reading-status', 'created', 'cover', 'epub']); assert.deepEqual([b.aliases, b.epub, bookProperties(y, 'k', '', { name: 'Yoga immortality and freedom' }).aliases], [['@eliade2009yoga', 'Yoga: immortality and freedom'], '[[eliade2009yoga.epub]]', ['@k']]); assert.deepEqual([b.title, b.rating, b['author(s)']], ['Yoga: immortality and freedom', null, ['[[Mircea Eliade]]']]);
 });
 test('the citation in words', () => {
   const of = (n: string[], more = {}): string => citation({ type: 'article-journal', title: 'T', author: n.map((family) => ({ family })), issued: { 'date-parts': [[2009]] }, ...more });

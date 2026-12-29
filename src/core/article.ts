@@ -66,7 +66,7 @@ export function prepare(note: string, around: Around): Article {
   s = quotations(s);
   s = s.replace(/\[\[([^\]|\n]*)(?:\|([^\]\n]*))?\]\]/g, (_, l: string, say?: string) => linked(l, say));
   function linked(l: string, say?: string): string {
-    const [path, ...part] = l.split('#'), name = last(path.trim()), key = path && (around.cite(path.trim()) ?? (name.startsWith('@') ? name.slice(1) : null)), pdf = /\.pdf$/i.test(name);
+    const [path, ...part] = l.split('#'), name = last(path.trim()), key = path && (around.cite(path.trim()) ?? (name.startsWith('@') ? name.slice(1) : null)), pdf = /\.(?:pdf|epub)$/i.test(name);
     if (key) {
       const where = locator(say ?? '');
       if (where || say?.trim() === '↗' || say?.trim() === `@${key}` || (!say?.trim() && (pdf || name.startsWith('@'))) || (say?.trim() === name && name.startsWith('@'))) return cited(key, where);
@@ -85,7 +85,7 @@ export function prepare(note: string, around: Around): Article {
         done();
         if (m[2].startsWith('hl')) {
           // A highlight: its page and its PDF stand in the title.
-          const pdf = [...m[3].matchAll(/\[\[([^\]|]+\.pdf)[^\]]*\]\]/gi)].map((x) => around.cite(x[1])).find((k) => k);
+          const pdf = [...m[3].matchAll(/\[\[([^\]|]+\.(?:pdf|epub))[^\]]*\]\]/gi)].map((x) => around.cite(x[1])).find((k) => k);
           end = { cite: pdf ? cited(pdf, locator(back(m[3]).replace(/\[\[[^\]]*\]\]/g, '').replace(/`/g, ' '))) : '', at: -1 };
         } else if (m[3].trim()) out.push(`${m[1]}**${m[3].trim()}**`, m[1].trimEnd());
         continue;

@@ -4,7 +4,7 @@ import { getLinkpath, Platform, type App, type MarkdownView, type TFile } from '
 import type { Found } from '../core/pdf-callout.ts';
 import { colourOf } from '../core/pdf-colors.ts';
 import { along, firstNames, isPdfHeading, passages, workOf, type Work } from '../core/pdf-head.ts';
-import { formatLink } from '../core/pdf-link.ts';
+import { formatLink, SOURCE } from '../core/pdf-link.ts';
 import type { Adding } from './add.ts';
 import type { Library } from './library.ts';
 import type { Reading, Saved } from './main.ts';
@@ -55,7 +55,7 @@ export class Heads {
   }
   /** Asking which note belongs to a PDF looks at the whole vault: only for notes that name one. */
   private pdfOf(note: TFile): TFile | null {
-    return Object.keys(this.app.metadataCache.resolvedLinks[note.path] ?? {}).some((p) => /\.pdf$/i.test(p)) ? this.host.pairs.pdfOf(note) : null;
+    return Object.keys(this.app.metadataCache.resolvedLinks[note.path] ?? {}).some((p) => SOURCE.test(p)) ? this.host.pairs.pdfOf(note) : null;
   }
   private reading(pdf: TFile): Reading | null { return Object.values(this.host.data.files ?? {}).find((r) => r.file === pdf.path) ?? null; }
 
@@ -118,7 +118,7 @@ export class Heads {
       quiet(row);
     } else {
       const row = el.createDiv({ cls: 'pdfr-go' });
-      row.createEl('button', { cls: 'pdfr-read', text: 'Add PDF' }).addEventListener('click', () => { this.host.adding.pickFor(note); });
+      row.createEl('button', { cls: 'pdfr-read', text: 'Add PDF or EPUB' }).addEventListener('click', () => { this.host.adding.pickFor(note); });
       quiet(row);
     }
     if (lack) el.createEl('button', { cls: 'pdfr-quiet pdfr-lack', text: lack }).addEventListener('click', () => { this.host.sitting.open(note); });

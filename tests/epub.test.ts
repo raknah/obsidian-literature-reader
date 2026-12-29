@@ -1,0 +1,69 @@
+// EPUBs: what is read out of the file, that nothing of it can act, and that places in it hold. All books here are made up.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readPackage } from '../src/core/epub-package.ts';
+import { kept, quoteOf, readSection, scoped } from '../src/core/epub-text.ts';
+import { parseXml } from '../src/core/epub-xml.ts';
+import { Zip } from '../src/core/epub-zip.ts';
+import { formatReference, isEpub, parseLink, samePlace } from '../src/core/pdf-link.ts';
+import { withPdf } from '../src/core/pdf-pair.ts';
+import { fromEpub } from '../src/core/reference.ts';
+import { adapter } from './adapter.ts';
+import { epub, files, jpg, page, zip } from './epub.ts';
+
+const { Book } = adapter<any>('src/literature-reader/epub-engine.ts'), { BookStyles } = adapter<any>('src/literature-reader/epub-section.ts');
+/** The engine's objects come from another realm. */
+const J = (v: any) => JSON.parse(JSON.stringify(v));
+const section = (body: string) => readSection(parseXml(page(body))), texts = (body: string): string[] => section(body).items.map((i) => i.str);
+
+test('a ZIP, packed or not, gives back its files; anything else is refused', async () => {
+  for (const packed of [false, true]) { const z = Zip.open(zip({ 'a.txt': 'über', 'b/c.txt': 'x'.repeat(5000) }, packed)); assert.deepEqual(z.names, ['a.txt', 'b/c.txt']); assert.equal(await z.text('a.txt'), 'über'); assert.equal((await z.bytes('b/c.txt')).length, 5000); }
+  assert.throws(() => Zip.open(new ArrayBuffer(4))); assert.throws(() => Zip.open(new ArrayBuffer(400)));
+});
+test('what a book says of itself, and what it is as a reference', () => {
+  const p = readPackage(files({ isbn: '9780306406157', authors: ['Winter, Ada', 'Bo Lind'] })['OPS/book.opf'] as string, 'OPS/book.opf');
+  assert.deepEqual([p.title, p.isbn, p.year, p.publisher, p.cover, p.spine], ['The Lamp Keeper: A Study of Light', '9780306406157', 1999, 'Small Press', 'OPS/c.jpg', ['OPS/text/one.xhtml', 'OPS/text/two.xhtml']]);
+  assert.deepEqual(fromEpub(p)!.author, [{ given: 'Ada', family: 'Winter' }, { given: 'Bo', family: 'Lind' }]);
+  assert.equal(fromEpub({ ...p, title: 'Lamps E-Book' })!.title, 'Lamps'); assert.equal(fromEpub({ ...p, title: 'the_lamp_keeper' }), null); assert.equal(fromEpub({ ...p, authors: ['Unknown'] }), null); assert.equal(fromEpub({ ...p, title: '' }), null);
+});
+test('each paragraph is a place: words in italics, lines and spaces of the file do not change it', () => {
+  assert.deepEqual(texts('<h1>One</h1>\n<p>The   keeper\n lit <em>the</em> <b>lamp</b>.</p><ul><li>First</li><li><p>Second</p></li></ul><table><tr><td>a</td><td>b</td></tr></table>'), ['One', 'The keeper lit the lamp.', 'First', 'Second', 'a', 'b']);
+  const s = section('<p>One two.</p><p>Three four.</p>'); assert.equal(quoteOf(s.items, { item: 0, offset: 4 }, { item: 1, offset: 5 }), 'two.\n\nThree');
+});
+test('the number of a footnote is shown and not quoted; a year or an exponent stays', () => {
+  assert.deepEqual(texts('<p>It went out.<sup><a href="n.xhtml#1">12</a></sup> Then dark.</p><p>So.<a epub:type="noteref" href="#n">*</a></p><p>x<sup>2</sup> in <a href="#y">1999</a></p>'), ['It went out. Then dark.', 'So.', 'x2 in 1999']);
+});
+test('nothing in a book can act: no scripts, frames, forms or handlers, and no style that leaves its place', () => {
+  const s = section('<script>alert(1)</script><p onclick="x()" class="callout" id="a">Text<iframe src="https://x.y"/></p><form><input value="q"/></form><object data="x"/>'), all = JSON.stringify(s.root);
+  assert.doesNotMatch(all, /script|onclick|iframe|input|object|alert/); assert.match(all, /b-callout/); assert.equal(s.items.length, 1);
+  for (const [n, v] of [['position', 'fixed'], ['background', 'url(https://x.y/z)'], ['color', 'red'], ['width', '900px'], ['font-size', '.8em'], ['display', 'flex'], ['margin-left', 'expression(1)']]) assert.equal(kept(n, v), null, n);
+  assert.equal(kept('font-size', '150%'), '1.5em'); assert.equal(kept('font-style', 'italic'), 'italic'); assert.equal(kept('font-weight', '700'), '700'); assert.equal(kept('font-weight', 'normal'), 'var(--pdfr-weight, normal)'); assert.equal(kept('text-indent', '-1em'), '-1em');
+  // A picture: its size in pixels is a size in letters. Nothing else keeps one.
+  assert.equal(kept('width', '72px', true), '4.5em'); assert.equal(kept('height', '24px', true), '1.5em'); assert.equal(kept('width', '72px'), null); assert.equal(kept('height', '2em'), null);
+  assert.equal(kept('display', 'block'), 'block'); assert.equal(kept('margin-top', '9em'), '3em'); assert.equal(kept('margin-top', '2em'), '2em'); assert.equal(kept('margin-left', '4em'), '4em');
+  assert.equal(scoped('p.note, #x', '.in'), '.in :is(p.b-note, #b-x)'); assert.equal(scoped('a{} body', '.in'), null);
+});
+test('a broken file is read as far as it goes', () => { assert.deepEqual(readSection(parseXml('<html><body><p>One &amp; two<p>Three<br>four</body>')).items.map((i) => i.str).join('|'), 'One & two|Three\nfour'); });
+test('links into a book: written with its section, read again, and only the same place is the same', () => {
+  const L = { path: 'k.epub', page: 14, range: { from: { item: 2, offset: 0 }, to: { item: 3, offset: 9 } }, color: 'idea' }, said = formatReference(L, 'ch 1');
+  assert.equal(said, '[[k.epub#section=14&selection=2,0,3,9|ch 1]]'); assert.ok(samePlace(parseLink('x/k.epub#section=14&selection=2,0,3,9&color=idea')!, L)); assert.ok(!samePlace(parseLink('k.epub#section=13&selection=2,0,3,9')!, L));
+  assert.ok(isEpub('A.EPUB')); assert.equal(withPdf('---\ntitle: T\npdf:\n---\n', 'k.epub')?.insert, 'epub: "[[k.epub]]"\n');
+});
+test('an open book: contents, printed pages only where the file marks them, chapters elsewhere, and links inside', async () => {
+  const b = await Book.open(epub({}, false)); assert.equal(b.pages, 2);
+  assert.deepEqual(J(b.outline.map((o: any) => [o.title, o.page])), [['Chapter 1. The Lamp', 1], ['Chapter 2. The Tide', 2]]);
+  assert.equal(b.label(1).as, 'ch 1'); assert.deepEqual(J(b.label(2, { item: 2, offset: 3 })), { text: '7', sure: true }); assert.equal(b.printedAt('7').page, 2); assert.equal(b.printedAt('8'), null); assert.equal(b.paged, true);
+  assert.equal((await b.landing({ file: 'OPS/text/two.xhtml', id: 'n1' })).page, 2); assert.equal(await b.landing({ file: 'OPS/none.xhtml', id: '' }), null);
+  for (const [n, y] of [[1, 0], [1, 0.5], [2, 0.3]]) { const at = b.at(b.part(n, y)); assert.equal(at.page, n); assert.ok(Math.abs(at.y - y) < 1e-6); }
+  assert.equal((await b.cover()).data.byteLength, jpg(1, 1).length); assert.equal(await (await Book.open(epub({ cover: null }))).cover(), null);
+});
+test('without printed pages the label is the chapter, never a number that is printed nowhere', async () => {
+  const b = await Book.open(epub({ files: { 'one.xhtml': page('<h1>On Kings</h1><p>Text.</p>'), 'two.xhtml': page('<p>More.</p>') }, nav: '<li><a href="text/one.xhtml">On Kings</a></li>' }));
+  assert.equal(b.paged, false); assert.equal(b.label(1, { item: 1, offset: 0 }).as, 'On Kings'); assert.match(b.label(2).text, /^\d+%$/);
+  assert.match((await Book.open(epub({ files: { 'one.xhtml': page('<p>Text.</p>') }, nav: '' }))).label(1).as, /^at \d+%$/);
+});
+test('two open books never share the name of a style: neither dresses the other', async () => {
+  class Sheet { cssRules: any[] = []; replaceSync(): void {} insertRule(): void {} }
+  const into: any = { defaultView: { CSSStyleSheet: Sheet }, adoptedStyleSheets: [] }, of = async (): Promise<string[]> => new BookStyles(await Book.open(epub()), into).of('OPS/text/one.xhtml', [], ['p { font-weight: bold }']);
+  const [a, b] = [J(await of()), J(await of())]; assert.equal(a.length, 1); assert.notEqual(a[0], b[0]);
+});

@@ -30,7 +30,7 @@ const HEAD = /^( {0,3}> ?)\[!hl(?:\|([^\]]*))?\]([+-]?)/i;
 const LINK = /!?\[\[([^\][]+?)\]\]/g;
 /** Links in a title that lead to no PDF: your tags. */
 const tagsIn = (head: string): { name: string; from: number; to: number }[] =>
-  [...head.matchAll(LINK)].map((l) => ({ name: l[1].split('|')[0], from: l.index, to: l.index + l[0].length })).filter((t) => !/\.pdf(#|$)/i.test(t.name));
+  [...head.matchAll(LINK)].map((l) => ({ name: l[1].split('|')[0], from: l.index, to: l.index + l[0].length })).filter((t) => !/\.(?:pdf|epub)(#|$)/i.test(t.name));
 
 /** The body without its rule, and which paragraphs stand a step further in. Read as Markdown shows it: a line that follows such a paragraph without a gap belongs to it. */
 function unquote(body: string[]): { quote: string; quoted?: number[] } {

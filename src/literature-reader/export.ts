@@ -5,6 +5,7 @@
 import { debounce, getLinkpath, Modal, normalizePath, Notice, sanitizeHTMLToDom, Scope, setIcon, type App, type FileSystemAdapter, type TFile } from 'obsidian';
 import { prepare, problems, sample, type Article, type Problem } from '../core/article.ts';
 import { matching, type Style } from '../core/csl.ts';
+import { SOURCE } from '../core/pdf-link.ts';
 import type { Csl } from '../core/reference.ts';
 import type { Adding } from './add.ts';
 import type { Bibliography } from './bibliography.ts';
@@ -31,7 +32,7 @@ export function gather(from: From, note: TFile, text: string): Gathered {
   const dest = (link: string): TFile | null => app.metadataCache.getFirstLinkpathDest(getLinkpath(link), note.path);
   const article = prepare(text, {
     cite: (link) => {
-      const f = dest(link), n = f?.extension === 'pdf' ? from.noteOf(f) : f;
+      const f = dest(link), n = f && SOURCE.test(f.name) ? from.noteOf(f) : f;
       if (!n || !from.holds(n.path)) return null;
       const id = app.metadataCache.getFileCache(n)?.frontmatter?.id as unknown, key = keys.get(n.path) ?? (typeof id === 'string' && id ? id : n.basename.startsWith('@') ? n.basename.slice(1) : null);
       if (key) notes.set(key, n);
@@ -138,7 +139,7 @@ export class ExportWindow extends Modal {
     if (mine !== this.turn || !this.open_) return;
     const first = !sheet.children.length;
     sheet.empty(); sheet.removeClass('is-waiting'); sheet.removeClass('is-new'); sheet.appendChild(sanitizeHTMLToDom(html));
-    if (!first) requestAnimationFrame(() => sheet.addClass('is-new'));
+    if (!first) sheet.win.requestAnimationFrame(() => sheet.addClass('is-new'));
   }
   private soon(s: Style): void { window.clearTimeout(this.timer); this.timer = window.setTimeout(() => void this.set(s), PAUSE); }
   /** What the citations to check look like in this style. */

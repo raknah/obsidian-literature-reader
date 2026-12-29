@@ -2,12 +2,12 @@
  * Obsidian's own PDF.js, and the check that everything undocumented this plugin leans on is there. Established in
  * Obsidian 1.16.2: `loadPdfJs` is documented, `app.viewRegistry` is not.
  */
-import { edgeLines } from '../core/pdf-pages.ts';
+import { edgeLines, type Printed } from '../core/pdf-pages.ts';
 import { loadPdfJs, type App } from 'obsidian';
 import type { Box } from '../core/pdf-trim.ts';
 import { Spaces } from '../core/pdf-spaces.ts';
 import { scanItems, type ScanLine } from '../core/pdf-scan.ts';
-import { toItems, Vocabulary, type RawItem, type TextItem } from '../core/pdf-text.ts';
+import { toItems, Vocabulary, type RawItem, type Spot, type TextItem } from '../core/pdf-text.ts';
 
 type Any = any;
 
@@ -24,14 +24,23 @@ export function missing(app: App): string[] {
 }
 
 export class DocError extends Error {
-  kind: 'password' | 'damaged';
-  constructor(kind: 'password' | 'damaged') { super(kind); this.kind = kind; }
+  kind: 'password' | 'damaged' | 'locked';
+  constructor(kind: DocError['kind']) { super(kind); this.kind = kind; }
 }
 
 /** A link printed in the PDF; the box in fractions of the page. */
 export interface PageLink { box: Box; url?: string; dest?: unknown }
 
-export interface Heading { title: string; depth: number; page: number }
+export interface Heading { title: string; depth: number; page: number; /** In a book without pages: the place in its section, and how far down that is. */ at?: Spot; y?: number }
+
+/** What the reader needs of what it shows, a PDF or an EPUB. */
+export type Source = Pick<Doc, 'pages' | 'labels' | 'outline' | 'meta' | 'hyphenated' | 'divided' | 'spaces' | 'nonsense' | 'bare' | 'scanned' | 'known' | 'attach' | 'items' | 'sizes' | 'size' | 'rect' | 'box' | 'picture' | 'landing' | 'edges' | 'words' | 'close'> & {
+  /** Small pictures of its pages. */ thumb?: Doc['thumb'];
+  look?: Doc['look']; /** The picture on its cover, as the publisher put it in. */ cover?(): Promise<{ data: ArrayBuffer; ext: string } | null>;
+  /** Its pages are whole chapters: a place in one is counted by letters. */ deep?: boolean;
+  /** Knows itself what a callout says of a place. */ label?(page: number, at?: Spot): Printed };
+/** How far down its page a letter stands, in the measure of its items. */
+export const down = (doc: Pick<Source, 'deep'>, t: TextItem, offset: number): number => t.y + (doc.deep ? Math.min(offset, t.str.length) : 0);
 
 /** Knows a PDF again whatever it is called and wherever it lies: its size, first and last 64 KB. */
 export async function fingerprint(data: ArrayBuffer): Promise<string> {

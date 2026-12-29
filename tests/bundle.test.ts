@@ -35,7 +35,7 @@ test('Literature Reader: onload registers its view, commands, one ribbon icon an
   runInNewContext(readFileSync(join(READER, 'main.js'), 'utf-8'), { module: mod, exports: mod.exports, require: (n: string) => { if (n === 'obsidian') return obsidian; if (n === '@codemirror/view') return { EditorView: { updateListener: { of: () => ({}) } }, ViewPlugin: { fromClass: () => ({}) } }; throw new Error(`unexpected require ${n}`); }, console, window: { setTimeout() {}, clearTimeout() {} }, document: { body: { toggleClass() {}, removeClass() {} }, head: { createEl: () => ({ remove() {} }) } } });
   const p = new (mod.exports.default as new () => { onload(): Promise<void> })();
   await p.onload();
-  assert.deepEqual(calls.sort(), ['command:add', 'command:add-pdf', 'command:add-pdf-here', 'command:back', 'command:bibliography', 'command:chapter-note', 'command:complete-notes', 'command:contents', 'command:copy-comments', 'command:edit-reference', 'command:export-article', 'command:find-reference', 'command:fit-column', 'command:insert-highlight', 'command:larger', 'command:make-this-note', 'command:new-concept-note', 'command:new-idea-note', 'command:panel', 'command:read-this-pdf', 'command:recognise', 'command:search', 'command:smaller', 'ribbon:book-plus', 'settings', 'view:literature-reader', 'view:literature-reader-which']);
+  assert.deepEqual(calls.sort(), ['command:add', 'command:add-pdf', 'command:add-pdf-here', 'command:back', 'command:bibliography', 'command:chapter-note', 'command:complete-notes', 'command:contents', 'command:copy-comments', 'command:edit-reference', 'command:export-article', 'command:find-reference', 'command:fit-column', 'command:fit-page', 'command:fit-width', 'command:insert-highlight', 'command:larger', 'command:make-this-note', 'command:new-concept-note', 'command:new-idea-note', 'command:options', 'command:panel', 'command:read-this-pdf', 'command:recognise', 'command:search', 'command:smaller', 'command:usual-size', 'ribbon:book-plus', 'settings', 'view:literature-reader', 'view:literature-reader-book', 'view:literature-reader-which']);
   calls.length = 0;
   for (const f of ready) f();
   assert.deepEqual(calls, ['gives-up:pdf', 'opens:pdf:literature-reader']);
@@ -43,5 +43,5 @@ test('Literature Reader: onload registers its view, commands, one ribbon icon an
   for (const f of undo) f();
   assert.deepEqual(calls, ['gives-up:pdf', 'opens:pdf:pdf']); // switched off: PDFs go back to Obsidian's own viewer
   const manifest = JSON.parse(readFileSync(join(READER, 'manifest.json'), 'utf-8'));
-  assert.deepEqual([manifest.id, manifest.name, manifest.version, manifest.minAppVersion, manifest.isDesktopOnly], ['literature-reader', 'Literature Reader', '0.4.1', '1.16.0', false]);
+  assert.deepEqual([manifest.id, manifest.name, manifest.version, manifest.minAppVersion, manifest.isDesktopOnly], ['literature-reader', 'Literature Reader', '0.5.0', '1.16.0', false]);
 });

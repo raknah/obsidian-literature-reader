@@ -493,7 +493,7 @@ test('two notes beside the PDF: the one you were in last', async () => {
 });
 test('the concept note was deleted meanwhile: your words go into the index', async () => {
   for (const above of [false, true]) { const s = await writing(), free = held(s); notices.length = 0; s.p.capture(s.v, WE, M('idea', { words: 'Mine.', above })); await rest(5); s.app.all.delete('ideas/title.md'); s.app.leaves.splice(s.app.leaves.indexOf(s.idea.leaf), 1); free(); await s.settled();
-    assert.ok(s.own.editor.text.startsWith(indexed('Mine.'))); assert.equal(quotes(s.own.editor.text), 'We'); assert.match(notices.join(), /title.*not there.*words are in the note of this PDF/); }
+    assert.ok(s.own.editor.text.startsWith(indexed('Mine.'))); assert.equal(quotes(s.own.editor.text), 'We'); assert.match(notices.join(), /title.*not there.*words are in the note of this file/); }
 });
 test('the concept note is renamed while it waits: your words still go there', async () => {
   const s = await writing(), free = held(s); s.p.capture(s.v, WE, M('idea', { words: 'Mine.' })); await rest(5); s.app.vault.rename(s.f, 'ideas/new name.md'); free(); await s.settled(); assert.match(s.idea.editor.text, /Mine\./); assert.deepEqual(notices, []);

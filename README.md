@@ -1,6 +1,6 @@
 # Literature Reader
 
-A reader for [Obsidian](https://obsidian.md) that puts a PDF beside its note: what you mark in the PDF is written into the note, in the same colour. When you write, your citations become a Word file or a PDF in the style you choose.
+A reader for [Obsidian](https://obsidian.md) that puts a paper or a book, as a PDF or an EPUB, beside its note: what you mark is written into the note, in the same colour. When you write, your citations become a Word file or a PDF in the style you choose.
 
 ![A sentence in a PDF is marked, two sentences are written about it, and both appear in the note beside the page, followed by the page number](images/comment.gif)
 
@@ -53,15 +53,16 @@ For a chapter, turn its heading into a link, `## 3. [[immersion]]`, and click it
 | `W` | Keep the selected word (needs Custom SRS) |
 | `N` | New concept note |
 | `T` | Open or close contents and pages |
-| `Z` | Fit the column under the pointer, and back |
-| `+` `-` | Larger and smaller text |
+| `Z` | Fit the column under the pointer, and back (PDF only) |
+| `A` | Reading options |
+| `+` `-` `0` | Larger and smaller text, and the usual size |
 | `Cmd+F` | Search the whole document |
 | `Cmd+C` | Copy the clean text of the selection |
 | `Cmd+Z` | Take back the last thing you did on the page |
 | `?` | Show the keys that work now, and hide them |
 | `Escape` | Close what is open |
 
-The faint ⌘ in the title bar of the PDF shows the same list when you point at it. `Cmd+/` opens it also while you write. On Windows and Linux, `Ctrl` takes the place of `Cmd`.
+The faint ⌘ in the title bar of the page shows the same list when you point at it. `Cmd+/` opens it also while you write. On Windows and Linux, `Ctrl` takes the place of `Cmd`.
 
 Three clicks take a sentence. For a long passage, click its start, then `Shift`-click its end. `Option`-drag boxes a figure or formula, which goes into the note as a picture.
 
@@ -73,18 +74,30 @@ A text the author quotes can have a note too. Select the reference and press `S`
 
 ![The contents of a PDF open at the side, a chapter is chosen, and a word is searched for in the whole document](images/contents.gif)
 
-The line at the right is the whole document with your marks on it. The page number is the one printed on the page. Links in the PDF work, with a way back, and the place you stopped at is remembered.
+The line at the right is the whole document with your marks on it. The page number is the one printed on the page. Links in the text work, with a way back, and the place you stopped at is remembered.
+
+An **EPUB** runs on from chapter to chapter in the font of your notes. A passage from it says the printed page, `p 39`, if the book marks its pages, and otherwise the chapter, `ch 3`. In a dark theme its drawings, charts and equations turn light on dark, and photographs stay as they are.
+
+**Reading options** open with `A` or the button with two letters at the top of the page. Every change shows at once, and your marks stay on their words.
+
+- **An EPUB**: size, font, weight, line spacing, column width and paper. *More spacing* has paragraphs, letters, words, a straight or ragged right edge, and dividing words. *Font* lists some that your computer has, and any other can be typed by its name. The book's own fonts are not used. Your choice holds for every EPUB.
+- **A PDF**: size, paper, its original look, and *Fit*: text as large as in your notes, the full width, or a whole page. Pinch on a trackpad, or turn the wheel with `Cmd`, to zoom. *Fit* and zooming are remembered for that PDF.
+- **Paper** is your theme's, white, sepia or night.
 
 ## References
 
 ![A DOI is pasted, the paper is found, and its note opens with title, authors, journal and date](images/add.gif)
 
-Press the button with the book and the plus. Choose a PDF, or type a title, author, DOI or ISBN. The plugin fills in the properties of the note and fetches a book cover. *Edit the reference* corrects it.
+Press the button with the book and the plus. Choose a PDF or an EPUB, or type a title, author, DOI or ISBN. The plugin fills in the properties of the note and adds a book's cover. *Edit the reference* corrects it.
 
-- **The PDF at once**: type the DOI, press *Add its PDF too* and choose the file, or drop it on the window. It gets the name of the reference.
-- **The PDF later**: open the literature note and press *Add PDF* under its title. If the first pages do not name the title, you are told.
+![An EPUB is dropped on the window. Its note opens with title, author, year and cover beside the book, and a sentence marked in the book appears in the note with its page](images/book.gif)
 
-New notes and files go to `References`, `References/PDFs` and `References/covers`; you can change this. If you name a bibliography file in the settings, it is kept up to date from your notes, for Reference List and pandoc.
+- **A book**: an EPUB brings its own title, author and cover, so there is usually nothing to fill in. The note of a book has the title as its name and is cited like a paper.
+- **A book you have a note for**: add its file, and that note gets it. What you wrote stays.
+- **The file at once**: type the DOI, press *Add its file too* and choose it, or drop it on the window. It gets the name of the reference.
+- **The file later**: open the literature note and press *Add PDF or EPUB* under its title. If the first pages do not name the title, you are told.
+
+New notes go to `References` and `References/Books`, files to `References/PDFs` and `References/covers`; you can change this. If you leave the folder for books empty, they are named by their key and stay with the papers. After an update from 0.4 it is empty until you name one. If you name a bibliography file in the settings, it is kept up to date from your notes, for Reference List and pandoc.
 
 ## Exporting an article
 
@@ -114,7 +127,7 @@ A scan is a PDF whose pages are photographs. When at least a fifth of the pages 
 
 ## On the phone
 
-You can add books and papers, and *Start reading* opens the PDF in Obsidian's own viewer. **Marking works on the computer only.** This has not yet been tried on a real phone.
+You can add books and papers. *Start reading* opens a PDF in Obsidian's own viewer, and an EPUB in the reader. **Marking works on the computer only.** This has not yet been tried on a real phone.
 
 ## Limits
 
@@ -122,24 +135,27 @@ You can add books and papers, and *Start reading* opens the PDF in Obsidian's ow
 - **Tried only on a Mac, by one person.** Windows and Linux have not been tried. The plugin does not look for Tesseract or Pandoc where Windows installs them, so scans and *Export article* do not work there yet.
 - **No handwriting recognition.** You can still box handwriting as a picture.
 - **Quoted text is guessed** from the layout. It can be wrong in tables, forms and lists, and in scans it is not told apart. `Q` corrects it.
-- **PDFs inside notes and canvases, and PDFs with a password**, open in Obsidian's own viewer.
+- **PDFs inside notes and canvases, and PDFs with a password**, open in Obsidian's own viewer. An EPUB inside a note or canvas shows only its name.
+- **A book that a shop has locked** cannot be opened, and you are told.
+- **Without this plugin**, a link into an EPUB opens nothing. The words of the passage stay in the note.
+- **A figure in an EPUB that mixes photographs and charts** may look like a negative in a dark theme.
 - **Highlights look like cards** only with the Entropic theme. With other themes they have a coloured line and plain words.
 
 ## What goes online
 
-Reading, marking and searching send nothing, except looking up a word (below). There is no account, no telemetry and no server of the author's. PDFs are never uploaded.
+Reading, marking and searching send nothing, except looking up a word (below). There is no account, no telemetry and no server of the author's. PDFs and EPUBs are never uploaded, and an EPUB loads nothing from the web.
 
-**References.** When you add a PDF that has no note yet, identifiers printed on its first twelve pages (DOI, ISBN, arXiv number) are sent **without a further press**. The setting *Find the reference of a new PDF* turns this off. When you search for a work, your search words are sent; at first these may come from the file's name, properties or first page. The services are doi.org and the registry it forwards to, PubMed, Crossref, Open Library (also for covers) and Wikipedia. A web link in a PDF opens in your browser when you click it.
+**References.** When you add a PDF that has no note yet, or an EPUB, identifiers from its first twelve pages (DOI, ISBN, arXiv number), and the ISBN an EPUB carries, are sent **without a further press**. The setting *Find the reference of a new file* turns this off. When you search for a work, your search words are sent; at first these may come from the file's name, properties or first page. The services are doi.org and the registry it forwards to, PubMed, Crossref, Open Library (also for covers) and Wikipedia. A web link in a PDF or EPUB opens in your browser when you click it.
 
 **Citation styles.** When you press *Style* in *Export article*, the list of all styles is fetched from zotero.org. When you take one that is not on your computer, its name is sent, and the style is downloaded. *Find it*, beside a reference that is not complete, searches the services above with the author and year of its key, **as soon as you press it**. Your article is never sent.
 
 **Words, only with Custom SRS.** Selecting one to three words looks them up **as soon as you select them**, unless you already have a note for them. The words, never the sentence, go to Wiktionary, and to Wikipedia if Wiktionary has no answer. If Custom SRS's dictionary helper is installed, the Mac's own dictionary is asked first. The setting *Meanings of words* changes this to only when you ask, or never, and Custom SRS has a switch for each source. *Other dictionaries* opens onelook.com with the words in your browser, only when you press it.
 
-**Outside your vault.** A PDF you pick or drop is copied in. Tesseract and Pandoc, if installed, are run on your computer. Pandoc works on a copy of your article in a temporary folder, which is deleted afterwards. The file it makes goes where you say. Styles are looked for in Pandoc's folders and in `Zotero/styles` in your home folder. The clipboard is written to, never read.
+**Outside your vault.** A file you pick or drop is copied in. Tesseract and Pandoc, if installed, are run on your computer. Pandoc works on a copy of your article in a temporary folder, which is deleted afterwards. The file it makes goes where you say. Styles are looked for in Pandoc's folders and in `Zotero/styles` in your home folder. The clipboard is written to, never read.
 
 ## What it does to your files
 
-- The text and pages of a PDF are never changed. A PDF you add is moved to a folder and name of its own, unless you keep it elsewhere in the vault or a canvas uses it.
+- The text and pages of a PDF or EPUB are never changed. A file you add is moved to a folder and name of its own, unless you keep it elsewhere in the vault or a canvas uses it.
 - It writes highlights, your words and index lines into notes, and creates literature notes and the notes you ask for.
 - *Find the reference* fills empty properties and may rename a note that was named by its title only.
 - It saves covers, pictures of boxes, scanned text and, if you set one, the bibliography. A citation style you download goes into `.pandoc/` in your vault.

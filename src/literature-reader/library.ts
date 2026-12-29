@@ -3,8 +3,9 @@
  * properties of notes (design/references.md). Only the number or the typed words leave the Mac.
  */
 import { normalizePath, requestUrl, type App, type TFile } from 'obsidian';
+import { isEpub } from '../core/pdf-link.ts';
 import { fits, identifiers, isbn13 } from '../core/pdf-identify.ts';
-import { bookProperties, booksFirst, citekey, coverOf, editionOf, fromCitoid, fromOpenLibrary, fromRegister, isCover, oneBook, properties, realAuthors, spoken, typed, yaml, yearOf, type Csl, type Props } from '../core/reference.ts';
+import { bookProperties, booksFirst, citekey, coverLike, coverOf, editionOf, fromCitoid, fromOpenLibrary, fromRegister, isCover, mainTitle, oneBook, properties, realAuthors, sizeOf, spoken, typed, yaml, yearOf, type Csl, type Filed, type Props } from '../core/reference.ts';
 import type { Settings } from './settings.ts';
 
 type Any = any;
@@ -16,10 +17,12 @@ export interface Work { key: string; type: string; title: string; authors: strin
 const PATIENCE = 12000;
 /** More authors than this beside a group: its members are among them. */
 const CROWD = 15;
+/** From this height on a cover is sharp in your gallery. */
+const TALL = 600;
 
 export const join = (...p: string[]): string => p.filter(Boolean).join('/');
 /** What may stand in a file name and in a link. */
-export const clean = (s: string): string => s.replace(/[\\/:*?"<>|#^[\]]+/g, ' ').replace(/\s+/g, ' ').replace(/^[\s.]+|\s+$/g, '').slice(0, 150).trim();
+export const clean = (s: string): string => s.normalize('NFC').replace(/[\\/:*?"<>|#^[\]]+/g, ' ').replace(/\s+/g, ' ').replace(/^[\s.]+|\s+$/g, '').slice(0, 150).trim();
 export const soon = <T>(p: Promise<T>, ms = PATIENCE): Promise<T | null> => { let t = 0; return Promise.race([p, new Promise<null>((r) => { t = window.setTimeout(() => r(null), ms); })]).finally(() => window.clearTimeout(t)); };
 export const today = (): string => { const d = new Date(), two = (n: number): string => String(n).padStart(2, '0'); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`; };
 export const workOf = (csl: Csl, id?: string): Work => ({ key: citekey(csl), type: csl.type, title: csl.title, authors: (csl.author ?? []).map(spoken), year: String(yearOf(csl) ?? ''), id: id ?? csl.DOI ?? csl.ISBN, csl });
@@ -31,9 +34,9 @@ export class Library {
   wait = 3000;
   constructor(app: App, prefs: () => Settings) { this.app = app; this.prefs = prefs; }
 
-  /** Folders of literature notes, PDFs, notes of books without a PDF, and covers. */
   /** Whether an added PDF is looked up without your asking. */
   get alone(): boolean { return this.prefs().findRefs !== false; }
+  /** Folders of literature notes, PDFs, notes of books, and what belongs to books: covers and files. */
   get folder(): string { return bare(this.prefs().folder); }
   get files(): string { return bare(this.prefs().files); }
   get books(): string { return bare(this.prefs().books); }
@@ -80,7 +83,7 @@ export class Library {
     const r = await get(`https://openlibrary.org/search.json?q=${words}&limit=5&fields=key,title,author_name,first_publish_year,cover_i,editions,editions.title,editions.publish_date,editions.isbn`);
     return booksFirst(((r?.docs ?? []) as Any[]).map((d): Work => {
       const e = d.editions?.docs?.[0] ?? {}, isbn = ((e.isbn ?? []) as string[]).map((i) => isbn13(i)).find((i) => i) ?? undefined;
-      return { key: '', type: 'book', title: String(e.title ?? d.title ?? ''), authors: d.author_name ?? [], year: /\d{4}/.exec(String(e.publish_date?.[0] ?? ''))?.[0] ?? String(d.first_publish_year ?? ''), id: isbn, csl: null, work: d.key, picture: d.cover_i ? `https://covers.openlibrary.org/b/id/${d.cover_i}-L.jpg` : undefined };
+      return { key: '', type: 'book', title: String(e.title ?? d.title ?? ''), authors: d.author_name ?? [], year: /\d{4}/.exec(String(e.publish_date?.[0] ?? ''))?.[0] ?? String(d.first_publish_year ?? ''), id: isbn, csl: null, work: d.key, picture: d.cover_i ? `https://covers.openlibrary.org/b/id/${d.cover_i}.jpg` : undefined };
     }).filter((w) => w.title));
   }
   /** Crossref gives something for any words: only what has them in its title counts. */
@@ -104,20 +107,23 @@ export class Library {
 
   // ---- covers
 
-  /** The cover of a book, as a path in the vault; null without one. `page` draws the first page of its PDF and says whether that looks like a cover. */
-  async cover(w: Work, page?: () => Promise<{ data: ArrayBuffer; cover: boolean }>): Promise<string | null> {
+  /** The cover of a book, as a path in the vault; null without one. `page` gives the cover of its EPUB, or draws the first page of its PDF and says whether that looks like a cover. `ask`: the catalogues may be asked. */
+  async cover(w: Work, page?: () => Promise<{ data: ArrayBuffer; cover: boolean }>, ask = true): Promise<string | null> {
     const name = join(this.covers, clean(w.title)), short = join(this.covers, clean(w.title.split(':')[0])), used = this.usedCovers();
     // A picture that is the cover of another note is another book's, however alike the titles are.
     for (const base of [name, short]) for (const end of ['jpg', 'png', 'webp', 'jpeg']) if (!used.has(same(`${base}.${end}`)) && await this.there(`${base}.${end}`)) return `${base}.${end}`;
     const first = await page?.().catch(() => null) ?? null;
-    let data = first?.cover ? first.data : null;
-    // This printing's own cover, then one with this title on it, then whatever stands for the work.
-    const at = 'https://covers.openlibrary.org/b', own = async (): Promise<string | undefined> => { const n = w.work && coverOf((await soon(this.editions(w.work)))?.entries ?? [], w.title); return n ? `${at}/id/${n}-L.jpg` : undefined; };
-    for (const find of data ? [] : [async () => w.csl?.ISBN && `${at}/isbn/${w.csl.ISBN}-L.jpg?default=false`, own, async () => w.picture]) {
+    let data = first?.cover && (coverLike(first.data) || !isCover(first.data)) ? first.data : null;
+    // This printing's own cover, then one with this title on it, then whatever stands for the work; a small one only if there is no other.
+    let small: ArrayBuffer | null = null;
+    const at = 'https://covers.openlibrary.org/b', own = async (): Promise<string | undefined> => { const n = w.work && coverOf((await soon(this.editions(w.work)))?.entries ?? [], w.title); return n ? `${at}/id/${n}.jpg` : undefined; };
+    for (const find of data || !ask ? [] : [async () => w.csl?.ISBN && `${at}/isbn/${w.csl.ISBN}.jpg?default=false`, own, async () => w.picture]) {
       const url = await find(), got = url ? await soon(picture(url).catch(() => null)) : null;
-      if (got && isCover(got)) { data = got; break; }
+      if (!got || !coverLike(got)) continue;
+      if ((sizeOf(got)?.h ?? TALL) >= TALL) { data = got; break; }
+      if (!small || sizeOf(got)!.h > sizeOf(small)!.h) small = got;
     }
-    data ??= first?.data ?? null;
+    data ??= small ?? first?.data ?? null;
     const kind = data && (isCover(data) ?? (data === first?.data ? 'webp' : null));
     if (!data || !kind) return null;
     await this.folderFor(this.covers);
@@ -125,6 +131,13 @@ export class Library {
     // Asked again: two of the same may be on their way.
     if (!await this.there(path)) await this.app.vault.createBinary(path, data);
     return path;
+  }
+  /** Whether a note shows a cover: one that is not in the vault, or a strip or a stamp, is none. An address on the web is left alone. */
+  async hasCover(note: TFile): Promise<boolean> {
+    const c = this.app.metadataCache, says = String(c.getFileCache(note)?.frontmatter?.cover ?? '').replace(/^!?\[\[|\]\]$/g, '').split('|')[0].trim(), f = says && c.getFirstLinkpathDest(says, note.path);
+    if (!f) return /^https?:/i.test(says);
+    const data = await this.app.vault.readBinary(f).catch(() => null);
+    return !data || !isCover(data) || coverLike(data);
   }
   /** The pictures that notes have as their cover, whether written as a path or as a link. */
   private usedCovers(): Set<string> {
@@ -138,18 +151,28 @@ export class Library {
 
   // ---- notes
 
-  /** The properties the note of a work gets; `pdf` is a file in the vault. */
-  properties(w: Work, key: string, pdf: TFile | null, cover: string | null): Props {
-    return !pdf && this.inBooks(w) ? bookProperties(w.csl!, key, today(), cover ?? undefined) : properties(w.csl!, key, today(), { pdf: pdf ? this.app.metadataCache.fileToLinktext(pdf, '') : undefined, cover: cover ?? undefined });
+  /** The properties the note of a work gets; `pdf` is a file in the vault, `name` what the note is called. */
+  properties(w: Work, key: string, pdf: TFile | null, cover: string | null, name?: string): Props {
+    const file: Filed | undefined = pdf ? { as: isEpub(pdf.path) ? 'epub' : 'pdf', link: this.app.metadataCache.fileToLinktext(pdf, '') } : undefined, o = { file, cover: cover ?? undefined };
+    return this.inBooks(w) ? bookProperties(w.csl!, key, today(), { ...o, name }) : properties(w.csl!, key, today(), o);
   }
-  private inBooks(w: Work): boolean { return w.csl!.type === 'book' && !!this.books; }
+  /** A book goes to the books, by its title, if there is a folder for them; else it is kept like a paper, by its key. */
+  inBooks(w: Work): boolean { return w.csl!.type === 'book' && !!this.books; }
+  /** Where the file of a work belongs, without its ending. */
+  fileFor(w: Work | null, key: string): string { return join(w && this.inBooks(w) ? this.covers : this.files, key, key); }
+  /** Where the note of a work belongs. A title that another note has already gets its subtitle, then its author. */
+  noteFor(w: Work, key: string, mine: TFile | null = null): string {
+    if (!this.inBooks(w)) return join(this.folder, `@${key}.md`);
+    const c = this.app.metadataCache, taken = new Set(this.app.vault.getMarkdownFiles().filter((f) => f !== mine).flatMap((f) => { const a = c.getFileCache(f)?.frontmatter?.aliases as unknown; return [f.basename, ...(Array.isArray(a) ? a : [a])].map((x) => same(String(x ?? ''))); }));
+    const main = clean(mainTitle(w.title)), by = w.csl!.author?.[0], who = clean(by?.family ?? by?.literal ?? ''), names = [main, clean(w.title), ...(who ? [`${main} (${who})`, `${main} (${who} ${w.year})`] : [])];
+    return join(this.books, `${names.find((n) => n && !taken.has(same(n))) ?? `@${key}`}.md`);
+  }
   /** Makes the note; it never writes over one. */
   async create(w: Work, key: string, pdf: TFile | null, cover: string | null): Promise<TFile> {
-    const book = !pdf && this.inBooks(w), folder = book ? this.books : this.folder;
-    await this.folderFor(folder);
-    const path = book ? await this.free(join(folder, clean(w.title) || key), '.md') : join(folder, `@${key}.md`);
-    const heading = pdf ? `# [[${this.app.metadataCache.fileToLinktext(pdf, '')}|PDF]]\n\n` : '', body = this.prefs().body.trim();
-    return this.app.vault.create(path, `---\n${yaml(this.properties(w, key, pdf, cover))}---\n\n${heading}${!book && body ? `${body}\n` : ''}`);
+    const path = this.noteFor(w, key), name = path.split('/').pop()!.replace(/\.md$/, '');
+    await this.folderFor(path.slice(0, Math.max(0, path.lastIndexOf('/'))));
+    const heading = pdf ? `# [[${this.app.metadataCache.fileToLinktext(pdf, '')}|${isEpub(pdf.path) ? 'EPUB' : 'PDF'}]]\n\n` : '', body = this.prefs().body.trim();
+    return this.app.vault.create(path, `---\n${yaml(this.properties(w, key, pdf, cover, name))}---\n\n${heading}${!this.inBooks(w) && body ? `${body}\n` : ''}`);
   }
 
   async there(path: string): Promise<boolean> { return this.app.vault.adapter.exists(normalizePath(path)); }

@@ -8,7 +8,7 @@ export interface NoteRef { path: string; pdf: string | null; kinds: string[]; li
 
 /** The first rule that gives exactly one note. */
 export function noteOf(pdf: string, notes: NoteRef[], folder: string | null): string | null {
-  const own = `${folder}/@${pdf.split('/').pop()!.replace(/\.pdf$/i, '')}.md`;
+  const own = `${folder}/@${pdf.split('/').pop()!.replace(/\.(?:pdf|epub)$/i, '')}.md`;
   for (const rule of [
     (n: NoteRef) => n.pdf === pdf,
     (n: NoteRef) => folder !== null && n.path === own,
@@ -42,14 +42,17 @@ export function noteWith(ids: string[], notes: NoteRef[]): string | null {
 
 /** Puts `pdf: "[[link]]"` into the properties and touches nothing else; null if something of your stands there. */
 export function withPdf(note: string, link: string): Change | null {
-  const line = `pdf: ${JSON.stringify(`[[${link}]]`)}`, eol = eolOf(note), lines = linesOf(note), end = propertiesEnd(lines);
+  const name = /\.epub$/i.test(link) ? 'epub' : 'pdf', line = `${name}: ${JSON.stringify(`[[${link}]]`)}`, eol = eolOf(note), lines = linesOf(note), end = propertiesEnd(lines);
   if (end < 0) return { from: 0, to: 0, insert: `---${eol}${line}${eol}---${eol}` };
   for (let i = 1; i < end; i++) {
-    const l = lines[i], m = /^pdf:\s*(.*?)\s*$/.exec(l.text);
+    const l = lines[i], m = /^(pdf|epub):\s*(.*?)\s*$/.exec(l.text);
     if (!m) continue;
+    const empty = /^(?:""|''|null|~|\[\s*\])?$/.test(m[2]);
+    // An empty line for the other kind says nothing.
+    if (m[1] !== name && empty) continue;
     // A list or a text may begin on the next line.
     const next = lines.slice(i + 1, end).find((x) => x.text.trim()), more = !!next && /^(?:\s|- |-$)/.test(next.text);
-    return !more && /^(?:""|''|null|~|\[\s*\])?$/.test(m[1]) ? { from: l.from, to: l.from + l.text.length, insert: line } : null;
+    return !more && empty ? { from: l.from, to: l.from + l.text.length, insert: line } : null;
   }
   const at = lines[end].from;
   return { from: at, to: at, insert: line + eol };

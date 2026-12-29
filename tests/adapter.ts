@@ -11,7 +11,8 @@ const ROOT = process.env.SRC_ROOT ?? join(import.meta.dirname, '..');
 export class El {
   [k: string]: any;
   tag: string; cls: string; text: string; children: El[] = []; parent: El | null = null; value = ''; disabled = false; attrs: Record<string, string> = {}; on: Record<string, ((e: any) => void)[]> = {};
-  scrollTop = 0; selectionStart = 0; selectionEnd = 0; style: any = { setProperty() {}, removeProperty(k: string) { this[k] = ''; } }; dataset: Record<string, string> = {}; ownerDocument: any = doc;
+  win: any = { requestAnimationFrame: () => 0, cancelAnimationFrame() {} };
+  scrollTop = 0; scrollLeft = 0; selectionStart = 0; selectionEnd = 0; style: any = { setProperty() {}, removeProperty(k: string) { this[k] = ''; } }; dataset: Record<string, string> = {}; ownerDocument: any = doc;
   constructor(tag = 'div', o: { cls?: string; text?: string; attr?: Record<string, string>; type?: string; value?: string } = {}) {
     this.tag = tag; this.cls = o.cls ?? ''; this.text = o.text ?? ''; this.attrs = { ...o.attr, ...(o.type ? { type: o.type } : {}) }; if (o.value) this.value = o.value;
   }
@@ -40,7 +41,7 @@ export class El {
   removeEventListener() {}
   fire(t: string, e: any = {}) { const ev = { target: this, preventDefault() {}, stopPropagation() {}, ...e }; this[`on${t}`]?.(ev); for (const f of this.on[t] ?? []) f(ev); }
   click() { if (!this.disabled) this.fire('click'); }
-  focus() { doc.activeElement = this; } blur() { if (doc.activeElement === this) { doc.activeElement = null; this.fire('blur'); this.fire('change'); } }
+  focus() { if (doc.activeElement === this) return; doc.activeElement = this; this.fire('focus'); } blur() { if (doc.activeElement === this) { doc.activeElement = null; this.fire('blur'); this.fire('change'); } }
   /** As large as the test says, or as the element around it. */
   get clientWidth(): number { return this.wide ?? this.parent?.clientWidth ?? 0; } set clientWidth(v: number) { this.wide = v; }
   get clientHeight(): number { return this.high ?? this.parent?.clientHeight ?? 0; } set clientHeight(v: number) { this.high = v; }
@@ -69,15 +70,15 @@ export class El {
 }
 export const page = (): El => { const e = new El(); e.root = true; return e; };
 export const doc: any = { activeElement: null, on: {} as Record<string, unknown>, createElement: (t: string) => new El(t), addEventListener() {}, removeEventListener() {} };
-doc.body = new El('body');
+doc.body = new El('body'); doc.body.root = true;   // what hangs on it is on the page
 
 export const notices: string[] = [];
 class Setting {
   el: El; name = '';
   constructor(el: El) { this.el = el.createDiv(); }
-  get settingEl() { return this.el; } get controlEl() { return this.el; }
+  get settingEl() { return this.el; } get controlEl() { return this.el; } get descEl() { return this.el; }
   setClass(c: string) { this.el.addClass(c); return this; }
-  setName(n: string) { this.name = n; this.el.dataset.setting = n; this.el.createDiv({ text: n }); return this; }
+  setName(n: string | El) { if (typeof n !== 'string') { this.el.createDiv({ text: n.textContent }); return this; } this.name = n; this.el.dataset.setting = n; this.el.createDiv({ text: n }); return this; }
   setDesc(n: string) { this.el.createDiv({ text: n }); return this; }
   setHeading() { return this; }
   /** As in Obsidian, where it is for chaining. So a promise that gives a Setting asks it for its answer, gets the same Setting, and asks for ever: Obsidian stands still. */
@@ -101,7 +102,7 @@ class Setting {
   }
   /** A slider: `input` while you drag, `change` when you let go. */
   addSlider(f: (s: any) => void) { const e = this.el.createEl('input'); const d: any = { sliderEl: e, getValue: () => Number(e.value), setLimits() { return d; }, setDynamicTooltip() { return d; }, setValue(v: number) { (e as any).value = v; return d; } }; f(d); return this; }
-  addColorPicker(f: (d: any) => void) { return this.addDropdown(f); }
+  addColorPicker(f: (d: any) => void) { const e = this.el.createEl('input', { cls: 'color-picker' }); const d: any = { getValue: () => e.value, setValue(v: string) { e.value = v; return d; }, onChange(g: (v: string) => unknown) { e.oninput = () => g(e.value); return d; } }; f(d); return this; }
   addExtraButton(f: (b: any) => void) {
     const e = this.el.createEl('button');
     const b: any = { extraSettingsEl: e, setIcon() { return b; }, setTooltip(t: string) { e.setAttr('aria-label', t); return b; }, setDisabled(d: boolean) { e.disabled = d; return b; }, onClick(g: () => unknown) { e.press = async () => { if (!e.disabled) await g(); }; return b; } };
@@ -121,7 +122,44 @@ export class TFile { path: string; name: string; basename: string; extension: st
 export class FileSystemAdapter { base: string; constructor(base = '') { this.base = base; } getBasePath() { return this.base; } }
 class Notice { constructor(t: string) { notices.push(String(t)); } }
 
-export const obsidian: Record<string, any> = { requireApiVersion: () => true, EditorSuggest, sanitizeHTMLToDom: (html: string) => new El('fragment', { text: html }), Platform: { isMacOS: true, isMobile: false } as Record<string, boolean>, Component, Modal, SuggestModal, Plugin, ItemView, FileView: ItemView, TextFileView: ItemView, PluginSettingTab: class extends Component { app: any; containerEl = page(); constructor(app: any) { super(); this.app = app; } hide() {} }, Setting, Notice, TFile, TAbstractFile: TFile, TFolder: class TFolder {}, FileSystemAdapter, Menu: Component, Scope: class { keys: { mods: string[]; key: string; fn: (e: any) => unknown }[] = []; register(mods: string[], key: string, fn: (e: any) => unknown) { const k = { mods: mods ?? ['any'], key, fn }; this.keys.push(k); return k; } unregister(k: any) { this.keys = this.keys.filter((x) => x !== k); } },
+/**
+ * As Obsidian 1.13 and later (read in 1.16.2): what getSettingDefinitions gives is drawn by group, each row with its name and
+ * description before `render` gets it and before it is on the page, and searched by name, description and aliases. Without any, display() draws the page.
+ */
+class PluginSettingTab extends Component {
+  app: any; containerEl = page(); settingItems: any[] = []; page: string | null = null;
+  constructor(app: any) { super(); this.app = app; }
+  hide() {} display() {}
+  getSettingDefinitions(): any[] { return []; }
+  update() {
+    this.settingItems = this.getSettingDefinitions();
+    if (!this.settingItems.length) { this.display(); return; }
+    this.containerEl.empty();
+    const items = this.page === null ? this.settingItems : pagesIn(this.settingItems).find((x) => x.name === this.page || x.id === this.page).items;
+    for (const g of items) {
+      if (!shown(g)) continue;
+      const el = this.containerEl.createDiv({ cls: `setting-group ${g.cls ?? ''}` });
+      if (g.heading) el.createDiv({ text: g.heading });
+      const keys = new Set<string>();
+      for (const d of g.type === 'group' ? g.items : [g]) {
+        if (!shown(d)) continue;
+        const key = d.id ?? d.name; if (key && keys.has(key)) throw new Error(`two rows ${key} in ${g.heading}`); keys.add(key);
+        const off = new El(), s = new Setting(off).setName(d.name); if (d.desc) s.setDesc(typeof d.desc === 'string' ? d.desc : d.desc.textContent);
+        d.render?.(s); for (const c of [...off.children]) { off.children = []; c.parent = el; el.children.push(c); }   // drawn first, put on the page after
+      }
+    }
+  }
+}
+const shown = (d: any): boolean => (typeof d.visible === 'function' ? d.visible() : d.visible ?? true);
+const pagesIn = (items: any[]): any[] => items.flatMap((x) => (x.type === 'page' ? [x] : x.type === 'group' ? pagesIn(x.items) : []));
+/** What Obsidian's own settings search finds in a page of settings: the names of the rows. */
+export function findable(tab: any, query: string): string[] {
+  const rows = (items: any[]): any[] => items.filter(shown).flatMap((x) => (x.items ? rows(x.items) : [x]));
+  const text = (d: any): string => [d.name, typeof d.desc === 'string' ? d.desc : d.desc?.textContent ?? '', ...(d.aliases ?? [])].join('\n').toLowerCase();
+  return rows(tab.getSettingDefinitions()).filter((d) => (d.searchable ?? true) && text(d).includes(query.toLowerCase())).map((d) => d.name);
+}
+
+export const obsidian: Record<string, any> = { requireApiVersion: () => true, EditorSuggest, sanitizeHTMLToDom: (html: string) => new El('fragment', { text: html }), Platform: { isMacOS: true, isMobile: false } as Record<string, boolean>, Component, Modal, SuggestModal, Plugin, ItemView, FileView: ItemView, TextFileView: ItemView, PluginSettingTab, Setting, Notice, TFile, TAbstractFile: TFile, TFolder: class TFolder {}, FileSystemAdapter, Menu: Component, Scope: class { keys: { mods: string[]; key: string; fn: (e: any) => unknown }[] = []; register(mods: string[], key: string, fn: (e: any) => unknown) { const k = { mods: mods ?? ['any'], key, fn }; this.keys.push(k); return k; } unregister(k: any) { this.keys = this.keys.filter((x) => x !== k); } },
   setIcon() {}, loadPdfJs: async () => ({}), getLinkpath: (l: string) => l.split('|')[0].split('#')[0], normalizePath: (p: string) => p.replace(/\/+/g, '/').replace(/^\/|\/$/g, ''), debounce: (f: unknown) => f, requestUrl: async () => ({ status: 500, headers: {} }), parseYaml: (t: string) => Object.fromEntries(t.split('\n').filter((l) => /^[\w()-]+:/.test(l)).map((l) => { const i = l.indexOf(':'); return [l.slice(0, i), l.slice(i + 1).trim().replace(/^"|"$/g, '')]; })), getFrontMatterInfo: (t: string) => { const m = /^---\n([\s\S]*?)\n---/.exec(t); return { exists: !!m, frontmatter: m?.[1] ?? '', contentStart: m ? m[0].length + 1 : 0 }; }, MarkdownRenderer: { async render() {} } };
 
 /** The exports of one source file, run against the stubs. */
@@ -131,7 +169,7 @@ export function adapter<T = Record<string, any>>(file: string): T {
   const real = createRequire(import.meta.url);
   const need = (n: string) => (obsidian.Platform.isMobile && ['fs', 'os', 'path'].includes(n) ? (() => { throw new Error(`no ${n} on a phone`); })() : n === 'obsidian' ? obsidian : n === '@codemirror/view' ? { ViewPlugin: { fromClass: () => ({}) }, EditorView: { updateListener: { of: () => ({}) } } } : n.startsWith('@') || n === 'electron' ? {} : real(n));
   const window: any = { setTimeout, clearTimeout, setInterval: () => 0, clearInterval() {}, document: doc, matchMedia: () => ({ matches: true }), getSelection: () => null };
-  runInNewContext(code, { module: mod, exports: mod.exports, require: need, console, process, Buffer, TextEncoder, TextDecoder, URL, URLSearchParams, Blob, Response, CompressionStream, DecompressionStream, structuredClone, setTimeout, clearTimeout, requestAnimationFrame: () => 0, cancelAnimationFrame() {}, crypto, CSS: { escape: (s: string) => s },
+  runInNewContext(code, { module: mod, exports: mod.exports, require: need, console, process, Buffer, TextEncoder, TextDecoder, URL, URLSearchParams, Blob, Response, CompressionStream, DecompressionStream, structuredClone, setTimeout, clearTimeout, requestAnimationFrame: () => 0, ResizeObserver: class { observe() {} unobserve() {} disconnect() {} }, cancelAnimationFrame() {}, crypto, getComputedStyle: (e?: El) => (e?.isConnected ? { getPropertyValue: () => 'red', color: 'rgb(251, 70, 76)' } : { getPropertyValue: () => '', color: '' }), CSS: { escape: (s: string) => s },
     createSpan: (o?: any) => new El('span', o), createFragment: (f?: (e: El) => void) => { const e = new El('fragment'); f?.(e); return e; },
     window, activeWindow: window, document: doc, activeDocument: doc, HTMLElement: El, HTMLInputElement: El, HTMLTextAreaElement: El, Node: El, Element: El, navigator: { platform: 'MacIntel' }, Map, Date, Math, JSON, Intl, performance });
   return mod.exports;

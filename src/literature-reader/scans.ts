@@ -4,6 +4,7 @@
  */
 import { Platform, type App, type TFile } from 'obsidian';
 import { fromHocr, readScan, scanPath, type ScanFile, type ScanLine } from '../core/pdf-scan.ts';
+import { isEpub } from '../core/pdf-link.ts';
 import { Doc } from './engine.ts';
 
 declare const require: { (n: 'fs'): typeof import('fs'); (n: 'child_process'): typeof import('child_process') };
@@ -73,11 +74,14 @@ export class Scans {
 
   /** What was read of this PDF; `key` is its fingerprint. */
   async load(pdf: TFile, key: string): Promise<ScanFile | null> {
+    // An EPUB is never a scan, and its own path would stand here for the file beside it.
+    if (isEpub(pdf.path)) return null;
     const path = scanPath(pdf.path), a = this.app.vault.adapter;
     try { return await a.exists(path) ? readScan(await a.read(path), key) : null; } catch (e) { console.error('Literature Reader', e); return null; }
   }
   /** The file goes where its PDF goes. */
   async moved(pdf: TFile, old: string): Promise<void> {
+    if (isEpub(pdf.path)) return;
     const a = this.app.vault.adapter, from = scanPath(old), to = scanPath(pdf.path), g = this.going.get(old);
     if (g) { this.going.delete(old); this.going.set(pdf.path, g); }
     if (from !== to && await a.exists(from) && !await a.exists(to)) await a.rename(from, to);

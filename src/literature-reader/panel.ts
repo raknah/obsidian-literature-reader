@@ -22,6 +22,7 @@ interface Cell { el: HTMLElement; sheet: HTMLElement; num: HTMLElement; canvas: 
 type Range = { from: number; to: number };
 
 const clamp = (v: number | undefined, r: { least: number; most: number; usual: number }): number => Math.min(r.most, Math.max(r.least, Math.round(v || r.usual)));
+const placed = (o: Heading): { page: number } => ({ page: o.page + (o.y ?? 0) });
 const release = (c: HTMLCanvasElement): void => { c.width = 0; c.height = 0; c.remove(); };
 
 export class Panel {
@@ -38,6 +39,7 @@ export class Panel {
   private mine: Mark[] = [];
   /** The page you are on, and the picture the arrows stand on. */
   private page = 1;
+  private spot = 1;
   private sel = 1;
   private cols = 1;
   private row = 1;
@@ -54,7 +56,7 @@ export class Panel {
     this.v = v;
     const all = Array.from({ length: v.doc!.pages }, (_, i) => v.size(i + 1)).map((s) => s.h / s.w).sort((a, b) => a - b);
     this.ratio = all[all.length >> 1] || 1.414;
-    this.page = this.sel = Math.min(v.state.page, v.doc!.pages);
+    this.page = this.spot = this.sel = Math.min(v.state.page, v.doc!.pages);
     if (this.state.open) this.build();
   }
 
@@ -76,7 +78,7 @@ export class Panel {
   private build(): void {
     const el = this.el = this.v.contentEl.createDiv({ cls: 'pdfr-panel', attr: { role: 'navigation', 'aria-label': 'Contents and pages' } });
     const bar = el.createDiv({ cls: 'pdfr-panel-tabs', attr: { role: 'tablist' } });
-    this.tabs = (['contents', 'pages'] as const).map((t) => {
+    this.tabs = (this.v.doc!.thumb ? ['contents', 'pages'] as const : ['contents'] as const).map((t) => {
       const b = bar.createEl('button', { cls: 'pdfr-panel-tab', text: t === 'contents' ? 'Contents' : 'Pages', attr: { role: 'tab', type: 'button' } });
       b.addEventListener('click', () => this.turn(t));
       return b;
@@ -95,7 +97,7 @@ export class Panel {
     el.addEventListener('keydown', (e) => this.keys(e));
     this.fit();
     // No list: the pictures are what there is to show. What you chose for other PDFs stays as it is.
-    this.tab = this.v.doc!.outline.length ? this.state.tab : 'pages';
+    this.tab = !this.v.doc!.thumb ? 'contents' : this.v.doc!.outline.length ? this.state.tab : 'pages';
     this.fill();
   }
 
@@ -118,12 +120,12 @@ export class Panel {
 
   private contents(): void {
     const outline = this.v.doc!.outline.filter((o) => o.depth <= 2), chapters = listed(this.v.doc!.outline), list = this.list = this.body!.createDiv({ cls: 'pdfr-con-list' });
-    if (!outline.length) { list.createDiv({ cls: 'pdfr-con-none', text: 'This PDF has no contents list.' }); return; }
+    if (!outline.length) { list.createDiv({ cls: 'pdfr-con-none', text: `This ${this.v.noun} has no contents list.` }); return; }
     this.entries = outline.map((o) => {
       const el = list.createEl('button', { cls: `pdfr-con${o.depth ? ` is-depth-${o.depth}` : ''}`, attr: { type: 'button' } });
       el.createSpan({ text: o.title });
       const count = el.createEl('small', { cls: 'pdfr-con-n' }), num = el.createEl('em');
-      el.addEventListener('click', () => { void this.v.jump(o.page); });
+      el.addEventListener('click', () => { void this.v.jump(o.page, o.y); });
       if (chapters.some((c) => c.title === o.title && c.page === o.page)) el.addEventListener('contextmenu', (e) => {
         e.preventDefault();
         new Menu().addItem((i) => i.setTitle('Chapter note').setIcon('file-text').onClick(() => this.v.chapterNote(o.title.replace(/\s+/g, ' ').trim()))).showAtMouseEvent(e);
@@ -154,13 +156,13 @@ export class Panel {
   private sections(): { el: HTMLElement; o: Heading; count: HTMLElement }[] { return this.entries.filter((e) => !/^\s*(Fig|Extended Data|Table)/i.test(e.o.title)); }
 
   private counts(): void {
-    const of = this.sections(), n = bySection(of.map((e) => e.o), this.mine.map((m) => m.page));
+    const of = this.sections(), n = bySection(of.map((e) => placed(e.o)), this.mine.map((m) => m.page + (this.v.doc!.deep ? Math.min(0.9999, m.y) : 0)));
     of.forEach((e, i) => { e.count.setText(n[i] ? String(n[i]) : ''); e.count.setAttr('aria-label', n[i] === 1 ? '1 mark' : `${n[i]} marks`); });
   }
 
   private now: HTMLElement | null = null;
   private here(fresh = false): void {
-    const of = this.sections(), e = of[sectionAt(of.map((x) => x.o), this.page)]?.el ?? null;
+    const of = this.sections(), e = of[sectionAt(of.map((x) => placed(x.o)), this.spot)]?.el ?? null;
     if (e === this.now && !fresh) return;
     this.now?.removeClass('is-here'); this.now?.setAttr('aria-current', 'false');
     this.now = e;
@@ -170,9 +172,9 @@ export class Panel {
   }
 
   /** You are on this page. */
-  at(page: number): void {
-    if (page === this.page) return;
-    this.page = page;
+  at(page: number, spot = page): void {
+    if (page === this.page && spot === this.spot) return;
+    this.page = page; this.spot = spot;
     if (!this.el) return;
     if (this.tab === 'contents') { this.here(); return; }
     for (const [n, c] of this.cells) this.frame(n, c);
@@ -182,7 +184,7 @@ export class Panel {
 
   /** The printed numbers have become known, or you corrected one. */
   relabel(): void {
-    for (const e of this.entries) e.num.setText(this.v.label(e.o.page).text);
+    for (const e of this.entries) e.num.setText(this.v.label(e.o.page, e.o.at).text);
     for (const [n, c] of this.cells) this.name(n, c);
   }
 
@@ -321,7 +323,7 @@ export class Panel {
     if (page === undefined) return;
     const canvas = this.el.ownerDocument.createElement('canvas'), px = this.pixels(page);
     canvas.addClass('pdfr-pg-ink');
-    const task = this.v.doc!.thumb(page, px, canvas), job = this.job = { page, task };
+    const task = this.v.doc!.thumb!(page, px, canvas), job = this.job = { page, task };
     task.done.then(() => {
       if (this.job !== job) { release(canvas); return; }
       this.job = null;

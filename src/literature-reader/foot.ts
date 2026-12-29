@@ -2,7 +2,7 @@
 import { getLinkpath, type App, type MarkdownView, type TFile, type WorkspaceLeaf } from 'obsidian';
 import { findPassages, type Found } from '../core/pdf-callout.ts';
 import { ruleOf } from '../core/pdf-colors.ts';
-import { formatLink, samePlace } from '../core/pdf-link.ts';
+import { formatLink, samePlace, SOURCE } from '../core/pdf-link.ts';
 import { plainEnd } from '../core/pdf-move.ts';
 import { order } from '../core/pdf-store.ts';
 import { aliasesOf } from './make.ts';
@@ -76,7 +76,7 @@ export class Foot {
       const here: Passage[] = [], equal = new Map<string, number>();
       for (const found of findPassages(says)) {
         if (!found.concepts.some((c) => { const f = dest(c); return f ? f === note : also.includes(getLinkpath(c).normalize('NFC')); })) continue;
-        const links = found.links.filter((l) => dest(l.path)?.extension === 'pdf');
+        const links = found.links.filter((l) => SOURCE.test(dest(l.path)?.name ?? ''));
         if (links.length) { const pdf = dest(links[0].path)!; by.set(pdf, [...(by.get(pdf) ?? []), { found: { ...found, links }, note: from }]); continue; }
         // Without a PDF, also because it is gone. The key has no place in the note: what you opened stays open while you write above it.
         const same = JSON.stringify([from.path, found.quote]), n = equal.get(same) ?? 0;
@@ -127,7 +127,7 @@ export class Foot {
     const row = into.createDiv({ cls: `pdfr-passage${now.open.has(key) ? ' is-open' : ''}` });
     row.style.borderColor = hex; row.dataset.key = key;
     row.createSpan({ cls: 'pdfr-where', text: found.label.replace(/^p /, '') });
-    const side = row.createDiv({ cls: 'pdfr-side' }), link = found.links[0], says = side.createEl('button', { cls: 'pdfr-says', attr: { 'aria-label': link ? `Open the PDF at ${found.label}` : `Open ${note.basename} at the passage` } }), body = says.createDiv({ cls: 'pdfr-quote' });
+    const side = row.createDiv({ cls: 'pdfr-side' }), link = found.links[0], says = side.createEl('button', { cls: 'pdfr-says', attr: { 'aria-label': link ? `Open ${source.extension === 'epub' ? 'the book' : 'the PDF'} at ${found.label}` : `Open ${note.basename} at the passage` } }), body = says.createDiv({ cls: 'pdfr-quote' });
     says.addEventListener('click', () => void (link ? this.host.pairs.read(source, leaf, formatLink({ ...link, path: '' })) : this.host.openAt(note, found.from, found.to)));
     quoteInto(this.app, body, found, note);
     for (const w of words) {

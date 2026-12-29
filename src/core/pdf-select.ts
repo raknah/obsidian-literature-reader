@@ -23,11 +23,13 @@ export function between(items: TextItem[], h: number | number[], number: string,
   return { first: of[0] ?? 0, last: of.at(-1) ?? items.length - 1 };
 }
 
+/** How far the text of two pages may differ in size and still be the text of one book: in a scan each page has its own measure. */
+const ALIKE = 0.18;
 /** A passage from a spot on the first page to one on the last, for each page. The text of a book goes on in its quotations, and they in it. */
 export function passage(pages: { items: TextItem[]; /** The printed page number. */ number: string }[], from: Spot, to: Spot): Span[] {
   const end = pages.length - 1, h = pages[0].items[from.item].h, looked = pages.map((p) => (end ? flow(p.items) : null)), first = looked[0];
   // In a footnote you goe on in footnotes.
-  const same = first && (first.text[from.item] || h > first.body) ? looked.map((f) => (f && Math.abs(f.body - first.body) < 0.4 ? f : null)) : null;
+  const same = first && (first.text[from.item] || h > first.body) ? looked.map((f) => (f && Math.abs(f.body - first.body) < first.body * ALIKE ? f : null)) : null;
   const sizes = same ? [...new Set(same.flatMap((f) => f?.sizes ?? []))] : h;
   return pages.map(({ items, number }, n) => {
     if (!end) return snap(items, { from, to });

@@ -66,7 +66,7 @@ export function vault(files: Record<string, string>) {
       createFolder: async () => {}, readBinary: async (f: TFile) => entry(f).bytes ?? new ArrayBuffer(1),
       createBinary: async (p: string, d: ArrayBuffer) => { if (all.has(p)) throw new Error('File already exists.'); const file = new TFile(p); file.stat.size = d.byteLength; all.set(p, { file, text: `${d.byteLength} bytes`, bytes: d }); made.push(p); return file; },
       adapter: { exists: async (p: string) => all.has(p) },
-      rename: (f: TFile, to: string) => { const e = entry(f); all.delete(f.path); const old = f.path; Object.assign(f, new TFile(to)); all.set(to, e); app.fire('rename', f, old); },
+      rename: (f: TFile, to: string) => { const e = entry(f); all.delete(f.path); const old = f.path; const { stat } = f; Object.assign(f, new TFile(to), { stat }); all.set(to, e); app.fire('rename', f, old); },
     },
     fileManager: {
       renameFile: async (f: TFile, to: string) => { const old = f.name; if (all.has(to)) throw new Error('exists'); app.vault.rename(f, to); for (const e of all.values()) e.text = e.text.replaceAll(`[[${old}`, `[[${f.name}`); for (const l of leaves) if (l.view.editor) l.view.editor.text = l.view.editor.text.replaceAll(`[[${old}`, `[[${f.name}`); },
@@ -95,7 +95,7 @@ export function vault(files: Record<string, string>) {
   };
   function leaf(): any {
     const l: any = { app, view: { type: 'empty' }, shown: true, parent: { dimension: 0, setDimension(n: number) { this.dimension = n; }, parent: { children: [1, 2] } }, getRoot: () => root, detach: () => { leaves.splice(leaves.indexOf(l), 1); void l.view.onClose?.(); }, setViewState: async (st: any) => { l.view = app.views[st.type](l); l.view.type = st.type; await l.view.onOpen(); await l.view.setState(st.state, {}); }, getViewState: () => ({ type: l.view.type, state: { file: l.view.file?.path, pdf: l.view.getState?.()?.pdf } }),
-      openFile: async (f: TFile, o: any) => { l.opened = o; if (f.extension === 'md') fill(l, f, 'source'); else { l.view = { type: obsidian.Platform.isMobile ? 'pdf' : 'literature-reader', file: f, leaf: l, doc: {}, aim() {}, setHighlights() {} }; await app.onPdf?.(l.view); } app.fire('open', l); } };
+      openFile: async (f: TFile, o: any) => { l.opened = o; if (f.extension === 'md') fill(l, f, 'source'); else { l.view = { type: obsidian.Platform.isMobile ? 'pdf' : 'literature-reader', file: f, leaf: l, doc: {}, aim() {}, setHighlights() {}, setCalled(n: string) { this.called = n; } }; await app.onPdf?.(l.view); } app.fire('open', l); } };
     leaves.push(l); return l;
   }
   function fill(l: any, f: TFile, mode: string): any {

@@ -37,8 +37,12 @@ test('the page alone; with something to undo and without', async () => {
 test('one column fitted: Escape gives the whole page back', async () => {
   assert.ok(names(await agree('a column', () => stand((_r, v) => { v.zoom = { page: 1, x0: 0.1, x1: 0.5 }; }), ['='])).includes('The whole page'));
 });
+test('another size: 0 gives the usual one back, and is shown only then; the options open: Escape closes them', async () => {
+  assert.ok(names(await agree('another size', () => stand((_r, v) => { v.host.data.size = 1.2; v.usual = () => { v.contentEl.createDiv({ cls: 'usual' }); }; }), ['='])).includes('The usual size'));
+  assert.ok(names(await agree('the options', () => stand((_r, v) => v.toggleOptions()), ['='])).includes('Close the options'));
+});
 test('the pen on a passage: its own keys; the page\'s go on working and are not repeated', async () => {
-  const k = await agree('the pen', () => stand(pick), ['=', '+', '-', 'z', 'n', 't', 'Mod+f', 'Mod+z', '[', 'Mod+Enter']);
+  const k = await agree('the pen', () => stand(pick), ['=', '+', '-', 'z', 'n', 't', 'a', 'Mod+f', 'Mod+z', '[', 'Mod+Enter']);
   assert.deepEqual([...names(k)].slice(0, 2), ['Idea, Important, Concept', 'Tag or comment']); assert.ok(names(k).includes('Copy the text')); assert.ok(names(k).includes('Close the pen'));
 });
 test('in the fields of the pen: what Enter, Tab and Escape do there', async () => {

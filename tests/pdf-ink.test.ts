@@ -1,7 +1,7 @@
 // What a drawn page shows: where its ink is, how tall its letters are, which parts are photographs (design 4.4).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { inkOf, isPhoto, letterHeight, pictures } from '../src/core/pdf-ink.ts';
+import { inkOf, isDrawn, isPhoto, letterHeight, pictures } from '../src/core/pdf-ink.ts';
 import { spread } from '../src/core/pdf-layout.ts';
 
 const sheet = (w: number, h: number, v = 255) => new Uint8ClampedArray(w * h * 4).fill(v);
@@ -52,4 +52,10 @@ test('a photograph fills its place to the edge; a drawing on white does not', ()
 
 test('pages below each other, each with its own size, all held', () => {
   assert.deepEqual(spread([{ h: 100 }, { h: 50 }, { h: 100 }], 10, 20), { tops: [10, 130, 200], total: 300 });
+});
+test('in a book: a chart on a tinted panel takes the paper, a photograph does not, nor a pale one full of grain', () => {
+  const make = (at: (x: number, y: number) => number[]): Uint8ClampedArray => { const a = new Uint8ClampedArray(100 * 80 * 4); for (let y = 0; y < 80; y++) for (let x = 0; x < 100; x++) a.set([...at(x, y), 255], (y * 100 + x) * 4); return a; };
+  assert.equal(isDrawn(make((x, y) => (x === y ? [0, 0, 0] : [225, 230, 245])), 100, 80), true);
+  assert.equal(isDrawn(make(() => [60, 50, 40]), 100, 80), false);
+  assert.equal(isDrawn(make((x, y) => [200 + (x * 7 + y * 13) % 40, 150 + (x * 11) % 30, 190]), 100, 80), false);
 });

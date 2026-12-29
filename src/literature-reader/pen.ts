@@ -147,7 +147,7 @@ export function openPen(o: PenOptions): Pen {
     says.addEventListener('click', () => words.focus({ preventScroll: true }));
     aim = () => {
       const note = o.note;
-      says.setText('Add comments to '); says.createEl('b', { text: note ?? o.home ?? 'the note of this PDF' });
+      says.setText('Add comments to '); says.createEl('b', { text: note ?? o.home ?? 'the note of this file' });
       quote.hidden = !note || (!!o.now && !o.onQuote);
     };
     aim();

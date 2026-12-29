@@ -1,7 +1,8 @@
 /** The PDF and its note, side by side: which note, where it opens, and links from the note back into the PDF. */
 import { getLinkpath, Platform, type App, type TFile, type WorkspaceLeaf } from 'obsidian';
 import { claims, noteOf, type NoteRef } from '../core/pdf-pair.ts';
-import { VIEW } from './view.ts';
+import { SOURCE } from '../core/pdf-link.ts';
+import { VIEWS } from './view.ts';
 
 type Any = any;
 
@@ -27,7 +28,7 @@ export class Pairs {
   refs(): NoteRef[] {
     const cache = this.app.metadataCache, list = (v: unknown): string[] => (Array.isArray(v) ? v : v === undefined || v === null ? [] : [v]).map(String);
     return this.app.vault.getMarkdownFiles().map((f) => {
-      const p: Record<string, unknown> = cache.getFileCache(f)?.frontmatter ?? {}, own = list(p.pdf)[0];
+      const p: Record<string, unknown> = cache.getFileCache(f)?.frontmatter ?? {}, own = list(p.pdf).find(Boolean) ?? list(p.epub)[0];
       return {
         path: f.path, pdf: own ? cache.getFirstLinkpathDest(getLinkpath(own.replace(/^\[\[|\]\]$/g, '').split('|')[0]), f.path)?.path ?? null : null,
         kinds: [...list(p.type), ...list(p.tags)].map((k) => k.replace(/^#/, '')), links: Object.keys(cache.resolvedLinks[f.path] ?? {}),
@@ -45,13 +46,15 @@ export class Pairs {
   /** The PDF whose note this is. */
   pdfOf(note: TFile): TFile | null {
     const refs = this.refs(), me = refs.find((r) => r.path === note.path);
-    for (const p of [me?.pdf, ...(me?.links ?? [])]) { const f = p && /\.pdf$/i.test(p) ? this.file(p) : null; if (f && this.noteOf(f, refs) === note) return f; }
+    for (const p of [me?.pdf, ...(me?.links ?? [])]) { const f = p && SOURCE.test(p) ? this.file(p) : null; if (f && this.noteOf(f, refs) === note) return f; }
     return null;
   }
   private file(path: string): TFile | null { return this.app.vault.getFileByPath(path); }
 
   /** Tabs that show a file, loaded or not. */
-  showing(type: string, file: TFile): WorkspaceLeaf[] { return this.app.workspace.getLeavesOfType(type).filter((l) => l.getViewState().state?.file === file.path); }
+  showing(type: string | string[], file: TFile): WorkspaceLeaf[] { return [type].flat().flatMap((t) => this.app.workspace.getLeavesOfType(t)).filter((l) => l.getViewState().state?.file === file.path); }
+
+  private readers(): WorkspaceLeaf[] { return VIEWS.flatMap((t) => this.app.workspace.getLeavesOfType(t)); }
 
   /** The note beside its PDF. You stay in the PDF. */
   async open(pdf: WorkspaceLeaf, note: TFile): Promise<void> {
@@ -83,7 +86,7 @@ export class Pairs {
       return !own && same && !last.from ? last.leaf : ws.createLeafInParent(last.leaf.parent, -1);
     }
     // Another PDF in the same pane has its note beside it already: no third pane.
-    const near = ws.getLeavesOfType(VIEW).filter((l) => l !== pdf && l.parent === pdf.parent).map((l) => this.beside.get(l)?.leaf).find((l) => l && l.parent !== pdf.parent && notes.includes(l));
+    const near = this.readers().filter((l) => l !== pdf && l.parent === pdf.parent).map((l) => this.beside.get(l)?.leaf).find((l) => l && l.parent !== pdf.parent && notes.includes(l));
     return near ? ws.createLeafInParent(near.parent, -1) : this.split(pdf, this.side() === 'left', false);
   }
 
@@ -96,7 +99,7 @@ export class Pairs {
 
   /** The PDF beside a note, at a place in it. */
   async read(pdf: TFile, note: WorkspaceLeaf | null, subpath = ''): Promise<void> {
-    const ws = this.app.workspace, there = this.showing(VIEW, pdf)[0], eState = { subpath };
+    const ws = this.app.workspace, there = this.showing(VIEWS, pdf)[0], eState = { subpath };
     // On a phone in Obsidian's viewer, in the note's place: back leads to the note again.
     if (Platform.isMobile) { await ws.getLeaf(false).openFile(pdf, { active: true, eState }); return; }
     if (there) {
@@ -105,14 +108,14 @@ export class Pairs {
       if (subpath) there.view.setEphemeralState(eState);
       return;
     }
-    const other = note && ws.getLeavesOfType(VIEW).find((l) => this.beside.get(l)?.leaf === note), leaf = other || (note ? this.split(note, this.side() === 'right', true) : this.tab());
+    const other = note && this.readers().find((l) => this.beside.get(l)?.leaf === note), leaf = other || (note ? this.split(note, this.side() === 'right', true) : this.tab());
     if (note) { const f = (note.view as { file?: TFile }).file; if (f) this.beside.set(leaf, { leaf: note, note: f, from: pdf }); }
     await leaf.openFile(pdf, { active: true, eState });
   }
 
   /** Where the PDFs are; else the empty tab you are in, or a new one. */
   private tab(): WorkspaceLeaf {
-    const ws = this.app.workspace, now = ws.getMostRecentLeaf(), other = ws.getLeavesOfType(VIEW).find((l) => l.getRoot() === ws.rootSplit);
+    const ws = this.app.workspace, now = ws.getMostRecentLeaf(), other = this.readers().find((l) => l.getRoot() === ws.rootSplit);
     if (other) return ws.createLeafInParent(other.parent, -1);
     return now?.getViewState().type === 'empty' ? now : ws.getLeaf('tab');
   }
@@ -127,6 +130,6 @@ export class Pairs {
   }
   target(link: string, source: string): TFile | null {
     const f = this.app.metadataCache.getFirstLinkpathDest(getLinkpath(link), source);
-    return f?.extension === 'pdf' ? f : null;
+    return f && SOURCE.test(f.name) ? f : null;
   }
 }
