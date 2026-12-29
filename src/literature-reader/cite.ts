@@ -11,10 +11,10 @@ export class CiteSuggest extends EditorSuggest<Suggested> {
   constructor(app: App, refs: () => Record<string, unknown>[], on: () => boolean) { super(app); this.refs = refs; this.on = on; }
 
   onTrigger(at: EditorPosition, ed: Editor): EditorSuggestTriggerInfo | null {
-    const m = /(?<!\[)\[@([^\s@[\]|;][^@[\]|;]*)$/.exec(ed.getLine(at.line).slice(0, at.ch));
+    const m = /(?:^|[^[])(\[@([^\s@[\]|;][^@[\]|;]*))$/.exec(ed.getLine(at.line).slice(0, at.ch));
     if (!m || !this.on()) return null;
     if (!this.context) this.all = this.refs();
-    return { start: { line: at.line, ch: at.ch - m[0].length }, end: at, query: m[1] };
+    return { start: { line: at.line, ch: at.ch - m[1].length }, end: at, query: m[2] };
   }
   getSuggestions(c: EditorSuggestContext): Suggested[] { if (!this.all.length) this.all = this.refs(); return suggested(this.all as unknown as Csl[], c.query); }
   renderSuggestion(s: Suggested, el: HTMLElement): void { el.addClass('pdfr-cite'); el.createEl('b', { text: s.title }); el.createEl('small', { text: s.small || s.key }); }

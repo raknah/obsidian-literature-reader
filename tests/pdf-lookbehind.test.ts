@@ -1,12 +1,19 @@
 // The patterns that had a lookbehind (iOS below 16.4 cannot read one): what the old ones gave for tricky input.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { writeCallout } from '../src/core/pdf-callout.ts';
 import { rank } from '../src/core/pdf-identify.ts';
 import { spellOut } from '../src/core/pdf-source.ts';
+import { prepare, sample } from '../src/core/article.ts';
 import { adapter } from './adapter.ts';
 
 const { findRefs } = adapter<any>('src/literature-reader/refs.ts'), { quoteInto } = adapter<any>('src/literature-reader/foot.ts');
+const { CiteSuggest } = adapter<any>('src/literature-reader/cite.ts');
+const alone = { cite: () => null, file: () => null };
+const typed = (s: string): unknown => { const t = new CiteSuggest({}, () => [], () => true).onTrigger({ line: 0, ch: s.length }, { getLine: () => s }); return t && [t.start.ch, t.query]; };
 const escape = (q: string): string => writeCallout({ color: '', label: 'p', concepts: [], links: [], quote: q }).split('\n').slice(1).join('\n').replace(/^> /, '');
 const years = (f: string): string => rank([1499, 1500, 1899, 1900, 1987, 2001, 2024, 2100].map((y) => ({ year: String(y) })), f).map((x) => x.year).join(' ');
 const refs = (t: string): string[] => [...findRefs(t).map((r: any) => t.slice(r.from, r.to))];
@@ -150,4 +157,139 @@ test('an abbreviation inside a word', () => {
     [["1 Cor","1 Cor 1 Corinthians"],["1 Corinthians"]],
     [["Phys","Phys. Phys. Physics"],["Physics"]],
   ] as const) assert.deepEqual(spell(i as any), want, JSON.stringify(i));
+});
+test('what is cited in an article', () => {
+  for (const [i, want] of [
+    ["@a",["a"]],
+    ["x@a",[]],
+    ["\\@a",[]],
+    ["(@a)",["a"]],
+    ["@a@b",["a"]],
+    ["@a_@b",["a_", "b"]],
+    ["_@a",["a"]],
+    ["1@a",[]],
+    ["é@a",[]],
+    ["e\u0301@a",["a"]],
+    ["𝑥@a",[]],
+    ["𝑥 @a",["a"]],
+    ["😀@a",["a"]],
+    ["@{odd key}@b",["odd key", "b"]],
+    ["x@{a @b}",["b"]],
+    ["\\@{a @b} @c",["b", "c"]],
+    ["@a.@b",["a", "b"]],
+    ["@a;@b",["a", "b"]],
+    ["-@a",["a"]],
+    ["[@a;@b]",["a", "b"]],
+    ["@@a",["a"]],
+    ["@{a}{@b}",["a", "b"]],
+    ["@{a",[]],
+    ["@ a",[]],
+    ["a\n@b",["b"]],
+    ["@a/b@c",["a/b"]],
+    ["_@a_@b_@c",["a_", "b_", "c"]],
+    ["x@a y@b @c",["c"]],
+    ["@é",["é"]],
+    ["@𝑥y",["𝑥y"]],
+  ] as const) assert.deepEqual(prepare(i, alone).keys, want, JSON.stringify(i));
+});
+test('formulas stay letter for letter, and what only looks like one does not', () => {
+  for (const [i, want] of [
+    ["$[[a]]$","$[[a]]$"],
+    ["\\$[[a]]$","\\$a$"],
+    ["$$[[a]]$","$$a$"],
+    ["\\$[[a]]$ $[[b]]$","\\$a$ $[[b]]$"],
+    ["a$[[a]]$b","a$[[a]]$b"],
+    ["$[[a]]$[[b]]$","$[[a]]$b$"],
+    ["$[[a]]$2","$a$2"],
+    ["$5 and [[a]] $6","$5 and a $6"],
+    ["$5 $[[a]]$","$5 $[[a]]$"],
+    ["\\\\$[[a]]$","\\\\$a$"],
+    ["$$[[a]]$$","$$[[a]]$$"],
+    ["$$$[[a]]$$","$$$[[a]]$$"],
+    ["$$[[a]]$$$[[b]]$","$$[[a]]$$$b$"],
+    ["`$`[[a]]$","`$`a$"],
+    ["`$`$[[a]]$","`$`$[[a]]$"],
+    ["x$ [[a]]$","x$ a$"],
+    ["\\$$[[a]]$","\\$$a$"],
+    ["$\\$[[a]]$","$\\$[[a]]$"],
+    ["$[[a]] $[[b]]$","$a $[[b]]$"],
+    ["<$@x>$[[a]]$","<$@x>$[[a]]$"],
+    ["\\$<a@[[b]]>$","\\$<a@[[b]]>$"],
+    ["\\$`[[a]]`$","\\$`[[a]]`$"],
+    ["$a$$[[a]]$","$a$$a$"],
+    ["\n$[[a]]$\n$[[b]]$","$[[a]]$\n$[[b]]$"],
+    ["\\$5 $[[a]]$ $6","\\$5 $[[a]]$ $6"],
+  ] as const) assert.deepEqual(prepare(i, alone).text.trim(), want, JSON.stringify(i));
+});
+test('addresses in an article', () => {
+  for (const [i, want] of [
+    ["https://x.org/a","<https://x.org/a>"],
+    ["xhttps://x.org/a","xhttps://x.org/a"],
+    ["/https://x.org/a","/https://x.org/a"],
+    ["_https://x.org","_https://x.org"],
+    ["1http://x.org","1http://x.org"],
+    ["éhttps://x.org","é<https://x.org>"],
+    ["(https://x.org/a)","(<https://x.org/a>)"],
+    ["https://x.org/https://y.org","<https://x.org/https://y.org>"],
+    ["https://x.org,https://y.org","<https://x.org,https://y.org>"],
+    ["xhttps://x.org,https://y.org","xhttps://x.org,<https://y.org>"],
+    ["https://a.b https://c.d.","<https://a.b> <https://c.d>."],
+    ["\"https://x.org\"","\"<https://x.org\">"],
+    ["//https://x.org/a https://y.org","//https://x.org/a <https://y.org>"],
+    ["http://https://x.org","<http://https://x.org>"],
+    ["https://x.org/a\nhttps://y.org/b","<https://x.org/a>\n<https://y.org/b>"],
+    ["=https://x.org?u=https://y.org","=<https://x.org?u=https://y.org>"],
+  ] as const) assert.deepEqual(prepare(i, alone).text.trim(), want, JSON.stringify(i));
+});
+test('sentences of the piece in the window', () => {
+  for (const [i, want] of [
+    ["A @a. B @b. C.","A @a. B @b."],
+    ["A @a.B @b. C","A @a.B @b."],
+    ["A @a?! B @b","A @a?! B @b"],
+    ["A @a.” “B @b.","A @a.” “B @b."],
+    ["A @a.) (B @b).","A @a.) (B @b)."],
+    ["A @a... B @b","A @a... B @b"],
+    ["A @a. b @b. C @c","A @a. b @b. C @c"],
+    ["A @a.  B @b","A @a. B @b"],
+    ["A @a.\nB @b","A @a. B @b"],
+    ["A @a… É @b","A @a… É @b"],
+    ["A @a. 𝐀 @b","A @a. 𝐀 @b"],
+    ["A. @a. @b","@a. @b"],
+    ["e.g. Noel @a. X","Noel @a."],
+    ["A @a.”’) ‘B’ @b","A @a.”’) ‘B’ @b"],
+    ["A @a . B @b","A @a . B @b"],
+    [". A @a","A @a"],
+    ["A @a.] B @b","A @a.] B @b"],
+    ["\"A @a.\" \"B @b.\"","\"A @a.\" \"B @b.\""],
+    ["A @a. (\"B @b","A @a. (\"B @b"],
+    ["A @a.\u00a0B @b","A @a. B @b"],
+  ] as const) assert.deepEqual(sample(i), want, JSON.stringify(i));
+});
+test('where a citation is being typed', () => {
+  for (const [i, want] of [
+    ["[@n",[0, "n"]],
+    ["[[@n",null],
+    ["x[@n",[1, "n"]],
+    ["a [[@n]] [@n",[9, "n"]],
+    ["[@",null],
+    ["[@ n",null],
+    ["[@a [@n",[4, "n"]],
+    ["[[[@n",null],
+    ["[@n]",null],
+    ["[@n;",null],
+    ["[@n|",null],
+    ["][@n",[1, "n"]],
+    ["[@noel 20",[0, "noel 20"]],
+    ["\\[@n",[1, "n"]],
+    ["[[@a[@n",[4, "n"]],
+    ["[ [@n",[2, "n"]],
+    ["[@n@",null],
+    ["é[@n",[1, "n"]],
+    ["😀[@n",[2, "n"]],
+  ] as const) assert.deepEqual(typed(i), want, JSON.stringify(i));
+});
+test('no pattern in the source has a lookbehind: one is enough to stop the whole plugin there', () => {
+  const src = fileURLToPath(new URL('../src/', import.meta.url)), found: string[] = [];
+  for (const f of readdirSync(src, { recursive: true }) as string[]) if (f.endsWith('.ts')) readFileSync(join(src, f), 'utf8').split('\n').forEach((l, i) => { if (/\(\?<[=!]/.test(l)) found.push(`${f}:${i + 1}`); });
+  assert.deepEqual(found, []);
 });

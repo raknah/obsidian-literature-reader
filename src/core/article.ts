@@ -13,7 +13,21 @@ export interface Article { text: string; /** The heading 1 at the top, if it is 
 const KEEP = '\uE000', END = '\uE001', OPEN = '\uE002', CLOSE = '\uE003';
 const KEPT = new RegExp(`${KEEP}(\\d+)${END}`, 'g');
 const KEY = '[\\p{L}\\p{N}_](?:[\\p{L}\\p{N}_]|[:.#$%&+?<>~/-](?=[\\p{L}\\p{N}_]))*';
-const PLAIN = new RegExp(`^${KEY}$`, 'u'), CITED = new RegExp(`(?<![\\p{L}\\p{N}\\\\])@(?:\\{([^}\\n]+)\\}|(${KEY}))`, 'gu');
+const PLAIN = new RegExp(`^${KEY}$`, 'u'), CITED = new RegExp(`@(?:\\{([^}\\n]+)\\}|(${KEY}))`, 'gu');
+/** The matches that may stand where they are, by the sign before them ('' at the start). After one that may not, the search goes on one place later.
+ * Written out because an iPhone before iOS 16.4 cannot read a lookbehind: a single one there stops the whole plugin. */
+function standing(s: string, re: RegExp, may: (before: string, m: RegExpExecArray) => boolean): RegExpExecArray[] {
+  const out: RegExpExecArray[] = [];
+  re.lastIndex = 0;
+  for (let m; (m = re.exec(s));) if (may([...s.slice(Math.max(0, m.index - 2), m.index)].pop() ?? '', m)) out.push(m); else re.lastIndex = m.index + 1;
+  return out;
+}
+function swapped(s: string, found: RegExpExecArray[], to: (m: string) => string): string {
+  let out = '', from = 0;
+  for (const m of found) { out += s.slice(from, m.index) + to(m[0]); from = m.index + m[0].length; }
+  return out + s.slice(from);
+}
+const citations = (s: string): string[] => standing(s, CITED, (b) => !/[\p{L}\p{N}\\]/u.test(b)).map((m) => m[1] ?? m[2]);
 /** Code that Obsidian draws and Pandoc would print as code. */
 const DRAWN = /^(?:mermaid|dataview|dataviewjs|base|query|tasks)$/;
 const HEADING = /^(#{1,6})\s+(?:references|bibliography|works cited|literature)\s*#*\s*$/i;
@@ -36,7 +50,7 @@ export function prepare(note: string, around: Around): Article {
 
   let s = fenced(note.replace(/\r\n?/g, '\n').replace(/^---\n(?:[\s\S]*?\n)?---(?:\n|$)/, ''), keep);
   // What must stay letter for letter: formulas, code, addresses.
-  s = s.replace(/\$\$[\s\S]+?\$\$|(`+)(?!`)[\s\S]*?[^`]\1(?!`)|(?<![\\$])\$(?=\S)(?:\\.|[^$\\\n])*?[^\s\\$]\$(?!\d)|<(?:https?:|mailto:)?[^\s<>]*[@:][^\s<>]*>/g, (m) => keep(m));
+  s = swapped(s, standing(s, /\$\$[\s\S]+?\$\$|(`+)(?!`)[\s\S]*?[^`]\1(?!`)|(\$)(?=\S)(?:\\.|[^$\\\n])*?[^\s\\$]\$(?!\d)|<(?:https?:|mailto:)?[^\s<>]*[@:][^\s<>]*>/g, (b, m) => !m[2] || !/[\\$]/.test(b)), keep);
   // At the end of a line the space before it goes too.
   s = s.replace(/[ \t]*%%(?:(?!%%)[\s\S])*%%(?=[ \t]*(?:\n|$))|%%(?:(?!%%)[\s\S])*%%/g, '');
   s = s.replace(/!\[\[([^\]|\n]+)(?:\|([^\]\n]*))?\]\]/g, (_, l: string, say = '') => picture(l.trim(), say.trim()))
@@ -47,7 +61,8 @@ export function prepare(note: string, around: Around): Article {
     const size = /^(\d+)(?:x(\d+))?$/.exec(say);
     return keep(`![${size ? '' : say}](<${path}>)${size ? `{width=${size[1]}px${size[2] ? ` height=${size[2]}px` : ''}}` : ''}`);
   }
-  s = s.replace(/\]\((<[^>\n]+>|[^)\s]+)((?:\s+"[^"\n]*")?)\)/g, (m) => `]${keep(m.slice(1))}`).replace(/(?<![\w/])https?:\/\/[^\s<>)\]]*[^\s<>)\].,;:!?]/g, (u) => keep(`<${u}>`));
+  s = s.replace(/\]\((<[^>\n]+>|[^)\s]+)((?:\s+"[^"\n]*")?)\)/g, (m) => `]${keep(m.slice(1))}`);
+  s = swapped(s, standing(s, /https?:\/\/[^\s<>)\]]*[^\s<>)\].,;:!?]/g, (b) => !/[\w/]/.test(b)), (u) => keep(`<${u}>`));
   s = quotations(s);
   s = s.replace(/\[\[([^\]|\n]*)(?:\|([^\]\n]*))?\]\]/g, (_, l: string, say?: string) => linked(l, say));
   function linked(l: string, say?: string): string {
@@ -84,7 +99,7 @@ export function prepare(note: string, around: Around): Article {
   }
   s = s.replace(/==(?=\S)([^=\n]*[^=\s])==/g, '$1').replace(/[ \t]+\^[\w-]+[ \t]*$/gm, '').replace(/^[ \t]*(?:#[\p{L}_][\p{L}\p{N}_/-]*[ \t]*)+$/gmu, '');
   s = s.replace(new RegExp(`${CLOSE}[ \\t]*[;,]?[ \\t]*${OPEN}`, 'g'), '; ').replaceAll(OPEN, '[').replaceAll(CLOSE, ']');
-  const keys = [...new Set([...s.matchAll(CITED)].map((m) => m[1] ?? m[2]))];
+  const keys = [...new Set(citations(s))];
 
   const ones = s.match(/^# .*$/gm) ?? [], top = /^\s*# (.+?)\s*#*[ \t]*(?:\n|$)/.exec(s), title = top && ones.length === 1 ? back(top[1]) : null;
   if (title !== null) s = s.slice(top![0].length);
@@ -153,9 +168,9 @@ export function nearest<T extends { authors: string[]; year: string }>(key: stri
 const ROOM = 300;
 export function sample(text: string): string {
   const blocks = text.split(/\n{2,}/).map((b) => b.trim()).filter((b) => b && !/^(?:#|:::|!\[|\||```|~~~|\$\$|<|-{3,}$)/.test(b));
-  const prose = blocks.filter((b) => !/^(?:[-*+>]|\d+[.)]) ?/.test(b)), says = (s: string): boolean => { CITED.lastIndex = 0; const is = CITED.test(s); CITED.lastIndex = 0; return is; };
+  const prose = blocks.filter((b) => !/^(?:[-*+>]|\d+[.)]) ?/.test(b)), says = (s: string): boolean => citations(s).length > 0;
   const from = prose.some(says) ? prose : blocks.some(says) ? blocks.map((b) => b.replace(/^[>\s]*(?:(?:[-*+]|\d+[.)])\s+)?/gm, '').trim()) : prose.slice(0, 1);
-  const all = from.flatMap((b) => b.replace(/\n/g, ' ').split(/(?<=[.!?…]["”’)\]]*)\s+(?=["“‘(]?[\p{Lu}@])/u)), with_ = all.filter(says), pick = with_.length ? with_ : all;
+  const all = from.flatMap((b) => b.replace(/\n/g, ' ').replace(/([.!?…]["”’)\]]*)\s+(?=["“‘(]?[\p{Lu}@])/gu, '$1\n').split('\n')), with_ = all.filter(says), pick = with_.length ? with_ : all;
   let out = '';
   for (const s of pick.slice(0, 2)) if (!out || out.length + s.length < ROOM) out = `${out} ${s}`.trim();
   return out;
