@@ -36,7 +36,7 @@ export class ConceptWindow extends Modal {
     let own = false;
     const look = (): void => {
       const there = title.value.trim() ? o.there(title.value, file.value) : null;
-      says.setText(there ? `There is a note already: ${there}. It opens${all ? ', and joins the index' : ''}.` : ''); make.setText(there ? 'Open' : 'Make'); why.setText('');
+      says.setText(there ? `There is a note already: ${there}. It opens${all ? ', and joins the index' : ''}.` : ''); why.toggleClass('is-spare', !!there); make.setText(there ? 'Open' : 'Make'); why.setText('');
     };
     title.addEventListener('input', () => { if (!own) file.value = title.value.trim() ? fileName(title.value, all ? 'hyphens' : 'as typed') : ''; look(); });
     file.addEventListener('input', () => { own = !!file.value.trim(); look(); });

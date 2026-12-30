@@ -164,7 +164,7 @@ export class Adding {
   pick(): void { this.fromDisk((x) => { this.addPdf(x).catch((e) => { console.error('Literature Reader', e); new Notice(`${x.name} could not be added: ${(e as Error).message}`, 10000); }); }); }
   /** The Mac's own window, or Files on a phone. */
   fromDisk(then: (f: File) => void): void {
-    const f = activeDocument.createElement('input');
+    const f = activeWindow.createEl('input');
     f.type = 'file'; f.accept = 'application/pdf,.pdf,application/epub+zip,.epub';
     // On the page while it is asked: a phone may forget one that is not.
     f.hidden = true; activeDocument.body.appendChild(f);

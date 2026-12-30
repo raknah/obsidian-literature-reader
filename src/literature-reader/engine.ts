@@ -7,16 +7,15 @@ import { loadPdfJs, type App } from 'obsidian';
 import type { Box } from '../core/pdf-trim.ts';
 import { Spaces } from '../core/pdf-spaces.ts';
 import { scanItems, type ScanLine } from '../core/pdf-scan.ts';
-import { toItems, Vocabulary, type RawItem, type Spot, type TextItem } from '../core/pdf-text.ts';
-
-type Any = any;
+import { toItems, Vocabulary, type Spot, type TextItem } from '../core/pdf-text.ts';
+import type { Drawing, OutlineItem, PdfDocument, PdfLib } from './pdfjs.ts';
 
 /** Where Obsidian keeps the files PDF.js asks for: fonts, character maps, image decoders. */
 const LIB = '/lib/pdfjs/';
 
 /** What stands in the way of opening PDFs here; [] means ready. */
 export function missing(app: App): string[] {
-  const a = app as Any, out: string[] = [];
+  const a = app as unknown as { plugins?: { enabledPlugins?: Set<string> }; viewRegistry?: Record<string, unknown> }, out: string[] = [];
   if (a.plugins?.enabledPlugins?.has?.('pdf-plus')) out.push('PDF++ is on');
   for (const f of ['unregisterExtensions', 'registerExtensions']) if (typeof a.viewRegistry?.[f] !== 'function') out.push(`viewRegistry.${f}`);
   if (typeof loadPdfJs !== 'function') out.push('loadPdfJs');
@@ -54,8 +53,8 @@ export async function fingerprint(data: ArrayBuffer): Promise<string> {
 /** One open PDF. Pages are counted from 1. */
 export class Doc {
   readonly pages: number;
-  readonly pdf: Any;
-  readonly lib: Any;
+  readonly pdf: PdfDocument;
+  readonly lib: PdfLib;
   labels: string[] | null = null;
   outline: Heading[] = [];
   meta: { title?: string; author?: string } = {};
@@ -83,15 +82,15 @@ export class Doc {
     this.scans.set(page, scanItems(lines)); this.texts.delete(page);
   }
 
-  private constructor(lib: Any, pdf: Any) { this.lib = lib; this.pdf = pdf; this.pages = pdf.numPages; }
+  private constructor(lib: PdfLib, pdf: PdfDocument) { this.lib = lib; this.pdf = pdf; this.pages = pdf.numPages; }
 
   /** Takes the buffer over: PDF.js hands it to its worker. */
   static async open(data: ArrayBuffer): Promise<Doc> {
-    const lib = await loadPdfJs();
-    let pdf: Any;
+    const lib = await loadPdfJs() as PdfLib;
+    let pdf: PdfDocument;
     try {
       pdf = await lib.getDocument({ data: new Uint8Array(data), cMapUrl: `${LIB}cmaps/`, cMapPacked: true, standardFontDataUrl: `${LIB}standard_fonts/`, wasmUrl: `${LIB}wasm/`, iccUrl: `${LIB}iccs/`, isEvalSupported: false, verbosity: 0 }).promise;
-    } catch (e) { throw new DocError((e as Any)?.name === 'PasswordException' ? 'password' : 'damaged'); }
+    } catch (e) { throw new DocError((e as Error | null)?.name === 'PasswordException' ? 'password' : 'damaged'); }
     const doc = new Doc(lib, pdf);
     const [labels, outline, meta] = await Promise.all([pdf.getPageLabels().catch(() => null), doc.headings().catch(() => []), pdf.getMetadata().catch(() => null)]);
     doc.labels = labels;
@@ -105,7 +104,7 @@ export class Doc {
     if (!t) {
       t = (async () => {
         const p = await this.pdf.getPage(page), c = await p.getTextContent();
-        const own = toItems(c.items as RawItem[], p.getViewport({ scale: 1 }).transform), bare = own.reduce((n, i) => n + i.str.replace(/\s+/g, '').length, 0) < 20;
+        const own = toItems(c.items, p.getViewport({ scale: 1 }).transform), bare = own.reduce((n, i) => n + i.str.replace(/\s+/g, '').length, 0) < 20;
         if (bare) this.bare.add(page);
         const items = bare && this.scans.has(page) ? this.scans.get(page)! : own;
         this.vocabulary.add(items);
@@ -121,7 +120,7 @@ export class Doc {
   /** Width and height of every page in points, turned as it is read; 614 of them take about 40 ms. */
   async sizes(): Promise<{ w: number; h: number }[]> {
     return Promise.all(Array.from({ length: this.pages }, async (_, i) => {
-      try { const v = (await this.pdf.getPage(i + 1)).getViewport({ scale: 1 }); return { w: v.width as number, h: v.height as number }; } catch { return { w: 612, h: 792 }; }
+      try { const v = (await this.pdf.getPage(i + 1)).getViewport({ scale: 1 }); return { w: v.width, h: v.height }; } catch { return { w: 612, h: 792 }; }
     }));
   }
 
@@ -129,13 +128,13 @@ export class Doc {
 
   /** A box in fractions of the page as a link has it: left, bottom, right, top in the PDF's own points; and back. */
   async rect(page: number, b: Box): Promise<[number, number, number, number]> {
-    const v = (await this.pdf.getPage(page)).getViewport({ scale: 1 }), [m, n, o, p, e, f] = v.transform as number[], d = m * p - n * o;
+    const v = (await this.pdf.getPage(page)).getViewport({ scale: 1 }), [m, n, o, p, e, f] = v.transform, d = m * p - n * o;
     const at = (x: number, y: number): [number, number] => { const X = x * v.width - e, Y = y * v.height - f; return [(p * X - o * Y) / d, (m * Y - n * X) / d]; };
     const [x0, y0] = at(b.x, b.y), [x1, y1] = at(b.x + b.w, b.y + b.h);
     return [Math.min(x0, x1), Math.min(y0, y1), Math.max(x0, x1), Math.max(y0, y1)].map((v) => Math.round(v)) as [number, number, number, number];
   }
   async box(page: number, r: [number, number, number, number]): Promise<Box> {
-    const v = (await this.pdf.getPage(page)).getViewport({ scale: 1 }), [m, n, o, p, e, f] = v.transform as number[];
+    const v = (await this.pdf.getPage(page)).getViewport({ scale: 1 }), [m, n, o, p, e, f] = v.transform;
     const at = (x: number, y: number): [number, number] => [(m * x + o * y + e) / v.width, (n * x + p * y + f) / v.height];
     const [x0, y0] = at(r[0], r[1]), [x1, y1] = at(r[2], r[3]);
     return { x: Math.min(x0, x1), y: Math.min(y0, y1), w: Math.abs(x1 - x0), h: Math.abs(y1 - y0) };
@@ -143,7 +142,7 @@ export class Doc {
 
   /** Asks something of a small picture of a page. */
   async look(page: number, ask: (px: Uint8ClampedArray, w: number, h: number, whole: boolean) => boolean): Promise<boolean> {
-    const p = await this.pdf.getPage(page), viewport = p.getViewport({ scale: 160 / p.getViewport({ scale: 1 }).width }), canvas = activeDocument.createElement('canvas');
+    const p = await this.pdf.getPage(page), viewport = p.getViewport({ scale: 160 / p.getViewport({ scale: 1 }).width }), canvas = activeWindow.createEl('canvas');
     canvas.width = Math.round(viewport.width); canvas.height = Math.round(viewport.height);
     const g = canvas.getContext('2d')!;
     await p.render({ canvas, canvasContext: g, viewport }).promise;
@@ -152,7 +151,7 @@ export class Doc {
 
   /** A small picture of a whole page, `width` pixels across, on a canvas of the caller's; `cancel` makes `done` fail. */
   thumb(page: number, width: number, canvas: HTMLCanvasElement): { done: Promise<void>; cancel(): void } {
-    let task: Any = null, stopped = false;
+    let task: Drawing | null = null, stopped = false;
     const done = (async () => {
       const p = await this.pdf.getPage(page);
       if (stopped) throw new Error('cancelled');
@@ -169,7 +168,7 @@ export class Doc {
   /** Part of a page as a picture, sharp enough for a Retina screen. */
   async picture(page: number, b: Box): Promise<ArrayBuffer> {
     const p = await this.pdf.getPage(page), one = p.getViewport({ scale: 1 }), scale = Math.min(4, Math.max(2, 1600 / (b.w * one.width))), full = p.getViewport({ scale });
-    const canvas = activeDocument.createElement('canvas');
+    const canvas = activeWindow.createEl('canvas');
     canvas.width = Math.round(b.w * full.width); canvas.height = Math.round(b.h * full.height);
     const viewport = p.getViewport({ scale, offsetX: -b.x * full.width, offsetY: -b.y * full.height });
     await p.render({ canvas, canvasContext: canvas.getContext('2d'), viewport }).promise;
@@ -180,7 +179,7 @@ export class Doc {
 
   /** A page as Tesseract likes it: 300 dots an inch, if that is not absurd. */
   async png(page: number): Promise<{ png: ArrayBuffer; px: number; pt: number }> {
-    const p = await this.pdf.getPage(page), one = p.getViewport({ scale: 1 }), viewport = p.getViewport({ scale: Math.min(3600, Math.max(1500, one.width / 72 * 300)) / one.width }), canvas = activeDocument.createElement('canvas');
+    const p = await this.pdf.getPage(page), one = p.getViewport({ scale: 1 }), viewport = p.getViewport({ scale: Math.min(3600, Math.max(1500, one.width / 72 * 300)) / one.width }), canvas = activeWindow.createEl('canvas');
     canvas.width = Math.round(viewport.width); canvas.height = Math.round(viewport.height);
     await p.render({ canvas, canvasContext: canvas.getContext('2d'), viewport }).promise;
     const px = canvas.width, blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/png'));
@@ -192,7 +191,7 @@ export class Doc {
   /** Three levels of the contents list; an entry whose target is broken is left out. */
   private async headings(): Promise<Heading[]> {
     const out: Heading[] = [];
-    const walk = async (list: Any[] | null, depth: number): Promise<void> => {
+    const walk = async (list: OutlineItem[] | null | undefined, depth: number): Promise<void> => {
       for (const o of list ?? []) {
         const page = await this.target(o.dest);
         if (page) out.push({ title: String(o.title ?? '').replace(/[^ -\u{10ffff}]+/gu, ' ').trim(), depth, page });
@@ -206,9 +205,9 @@ export class Doc {
   /** The links of a page: to a web or mail address, or to a place in this PDF, which is looked up when you click. */
   async links(page: number): Promise<PageLink[]> {
     const out: PageLink[] = [];
-    for (const a of await (await this.pdf.getPage(page)).getAnnotations() as Any[]) {
+    for (const a of await (await this.pdf.getPage(page)).getAnnotations()) {
       if (a.subtype !== 'Link' || !Array.isArray(a.rect)) continue;
-      const url = typeof a.url === 'string' && /^(?:https?|mailto):/i.test(a.url) ? a.url as string : undefined;
+      const url = typeof a.url === 'string' && /^(?:https?|mailto):/i.test(a.url) ? a.url : undefined;
       if (url || a.dest) out.push({ box: await this.box(page, a.rect), url, dest: url ? undefined : a.dest });
     }
     return out;
@@ -218,14 +217,14 @@ export class Doc {
   async landing(dest: unknown): Promise<{ page: number; x?: number; y?: number } | null> {
     const d = await this.explicit(dest), page = await this.target(d);
     if (!d || !page || page > this.pages) return null;
-    const kind = d[1]?.name as string | undefined, [x, y] = kind === 'XYZ' ? [d[2], d[3]] : kind === 'FitH' || kind === 'FitBH' ? [null, d[2]] : kind === 'FitR' ? [d[2], d[5]] : [null, null];
+    const kind = (d[1] as { name?: string } | null | undefined)?.name, [x, y] = kind === 'XYZ' ? [d[2], d[3]] : kind === 'FitH' || kind === 'FitBH' ? [null, d[2]] : kind === 'FitR' ? [d[2], d[5]] : [null, null];
     if (typeof y !== 'number') return { page };
     const left = typeof x === 'number' ? x : 0, b = await this.box(page, [left, y, left, y]), s = await this.size(page);
     return { page, x: typeof x === 'number' ? b.x * s.w : undefined, y: b.y * s.h };
   }
-  private async explicit(dest: Any): Promise<Any[] | null> { try { return (typeof dest === 'string' ? await this.pdf.getDestination(dest) : dest) ?? null; } catch { return null; } }
+  private async explicit(dest: unknown): Promise<unknown[] | null> { try { return ((typeof dest === 'string' ? await this.pdf.getDestination(dest) : dest) ?? null) as unknown[] | null; } catch { return null; } }
 
-  private async target(dest: Any): Promise<number | null> {
+  private async target(dest: unknown): Promise<number | null> {
     try {
       const d = await this.explicit(dest);
       if (!d) return null;

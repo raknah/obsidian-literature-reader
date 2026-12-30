@@ -62,7 +62,7 @@ function declarations(style: CSSStyleDeclaration, picture = false): string {
 function onPaper(img: HTMLImageElement): boolean {
   const { naturalWidth: w, naturalHeight: h } = img;
   if (h && h < 8) return true; // a line
-  const c = img.ownerDocument.createElement('canvas'), g = (c.width = Math.min(120, w || 120), c.height = Math.min(120, h || 120), c.getContext('2d', { willReadFrequently: true }));
+  const c = img.ownerDocument.win.createEl('canvas'), g = (c.width = Math.min(120, w || 120), c.height = Math.min(120, h || 120), c.getContext('2d', { willReadFrequently: true }));
   if (!g) return false;
   g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
   return isDrawn(g.getImageData(0, 0, c.width, c.height).data, c.width, c.height);
@@ -124,7 +124,7 @@ export class SectionEl implements Sheet {
       if (!('tag' in k)) { this.say(k, into, d); continue; }
       if (k.unseen) continue;
       if (k.tag === 'img') { this.picture(k, into as HTMLElement, file); continue; }
-      const math = k.tag.startsWith('math:'), e = math ? d.createElementNS(MATHML, k.tag.slice(5)) : d.createElement(k.tag);
+      const math = k.tag.startsWith('math:'), e = math ? d.createElementNS(MATHML, k.tag.slice(5)) : d.win.createEl(k.tag as keyof HTMLElementTagNameMap);
       for (const [name, v] of Object.entries(k.attrs)) {
         if (name === 'href') this.link(e as HTMLElement, v, file);
         else if (name === 'style') this.style(e as HTMLElement, v);
@@ -136,7 +136,7 @@ export class SectionEl implements Sheet {
       into.appendChild(e);
     }
   }
-  private style(e: HTMLElement, v: string): void { const read = e.ownerDocument.createElement('i').style; read.cssText = v; const says = declarations(read, e.tagName === 'IMG'); if (says) e.style.cssText = says; }
+  private style(e: HTMLElement, v: string): void { const read = e.ownerDocument.win.createEl('i').style; read.cssText = v; const says = declarations(read, e.tagName === 'IMG'); if (says) e.style.cssText = says; }
   private say(w: Words, into: Element, d: Document): void {
     const node = d.createTextNode(w.text);
     into.appendChild(node);

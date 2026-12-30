@@ -62,7 +62,7 @@ export class SourceWindow extends Modal {
       text.hint.setText(title ? (o.book(title) === null ? 'no note yet: will be made' : '') : own.has(text.input) || !asked.short ? '' : asked.title === undefined ? 'looking in this book…' : asked.title === null ? 'not in this book: type it once' : '');
       translation.hint.setText(o.translation && translation.input.value === o.translation ? 'the author’s? check' : '');
       file.setText(note?.file ?? '');
-      says.setText(note?.there ? `There is a note already: ${note.file}. It opens.` : ''); make.setText(note?.there ? 'Open' : 'Make the note');
+      says.setText(note?.there ? `There is a note already: ${note.file}. It opens.` : ''); why.toggleClass('is-spare', !!note?.there); make.setText(note?.there ? 'Open' : 'Make the note');
     };
     const set = (f: HTMLInputElement, value: string): void => { if (!own.has(f)) f.value = value; };
     const follow = (): void => {

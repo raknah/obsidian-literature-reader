@@ -10,12 +10,16 @@ export interface Csl {
   publisher?: string; 'publisher-place'?: string; edition?: string; language?: string; abstract?: string; ISBN?: string;
 }
 export type Props = Record<string, unknown>;
-type Any = any;
+/** What a catalogue answered: nothing is known of it until it has been looked at. These read it without ever failing. */
+export type Rec = Record<string, unknown>;
+export const rec = (v: unknown): Rec => (v && typeof v === 'object' ? v as Rec : {});
+export const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+export const recs = (v: unknown): Rec[] => arr(v).map(rec);
 
 const ENTITY: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: '\'', nbsp: ' ' };
 /** One line of plain text, an accent and its letter as one sign; the first of a list; empty for what is no text. */
 function text(v: unknown): string {
-  const s = Array.isArray(v) ? v[0] : v;
+  const s: unknown = Array.isArray(v) ? v[0] : v;
   if (typeof s !== 'string' && typeof s !== 'number') return '';
   const flat = String(s).replace(/<\/(?:jats:)?(?:p|title|sec)>/g, ' ').replace(/<\/?[a-z][^<>]*>/gi, '').replace(/&(?:#(\d+)|(\w+));/g, (all: string, n?: string, w?: string) => (n ? String.fromCodePoint(Number(n)) : ENTITY[w!] ?? all));
   return flat.normalize('NFC').replace(/\s+/g, ' ').trim();
@@ -46,17 +50,17 @@ export const typed = (lines: string): Name[] => lines.split('\n').map(named).fil
 export const spoken = (n: Name): string => n.literal ?? [n.given, n.family].filter(Boolean).join(' ');
 /** The same names, as they are typed into the form. */
 export const lines = (names: Name[] = []): string => names.map((n) => (n.literal ? `{${n.literal}}` : n.given && /\s/.test(n.family ?? '') && !PARTICLE.test(n.family!.split(' ')[0]) ? `${n.family}, ${n.given}` : !n.given && /\s/.test(n.family ?? '') ? `${n.family},` : spoken(n))).join('\n');
-export const authorsOf = (all: Any[]): Name[] => (all ?? []).map((a) => some<Name>(a.name || a.literal ? { literal: text(a.name ?? a.literal) } : { given: text(a.given) || undefined, family: text(a.family) || undefined })).filter((a) => a.family || a.literal || a.given);
+export const authorsOf = (all: unknown): Name[] => recs(all).map((a) => some<Name>(a.name || a.literal ? { literal: text(a.name ?? a.literal) } : { given: text(a.given) || undefined, family: text(a.family) || undefined })).filter((a) => a.family || a.literal || a.given);
 
 /** In a paper of a consortium the register lists its members as authors. `pubmed` ("Noel JP") says who they are; whatever does not match leaves the list as it is. */
-export function realAuthors(all: Any[], pubmed: string[]): Any[] {
+export function realAuthors(all: Rec[], pubmed: string[]): Rec[] {
   const found = pubmed.map((p) => {
     const group = all.find((a) => a.name && letters(String(a.name)).includes(letters(p)));
     if (group) return group;
     const m = /^(.+?)(?:\s+(\p{Lu}+))?$/u.exec(p.trim());
-    return all.filter((a) => a.family && letters(a.family) === letters(m?.[1] ?? '') && (!m?.[2] || fold(a.given ?? '')[0] === fold(m[2])[0])).at(-1);
+    return all.filter((a) => a.family && letters(String(a.family)) === letters(m?.[1] ?? '') && (!m?.[2] || fold(String(a.given ?? ''))[0] === fold(m[2])[0])).at(-1);
   });
-  return found.length && found.every((f) => f) ? found : all;
+  return found.length && found.every((f) => f !== undefined) ? found : all;
 }
 
 // ---- what the catalogues answer
@@ -68,34 +72,34 @@ const TYPES: Record<string, string> = {
 const typeOf = (t: unknown): string => TYPES[text(t)] ?? (text(t) || 'document');
 
 /** What doi.org answers (Crossref and DataCite), or one hit of a Crossref search; null when it is no reference. */
-export function fromRegister(d: Any): Csl | null {
-  const main = text(d?.title), sub = text(d?.subtitle);
+export function fromRegister(answer: unknown): Csl | null {
+  const d = rec(answer), main = text(d.title), sub = text(d.subtitle);
   if (!main) return null;
-  const doi = text(d.DOI).replace(/^10\.48550\/arxiv\./i, '10.48550/arXiv.'), inIssue = d['journal-issue'] ?? {};
-  const when = inIssue['published-print'] ?? inIssue['published-online'] ?? d['published-print'] ?? d.issued;
+  const doi = text(d.DOI).replace(/^10\.48550\/arxiv\./i, '10.48550/arXiv.'), inIssue = rec(d['journal-issue']);
+  const when = rec(inIssue['published-print'] ?? inIssue['published-online'] ?? d['published-print'] ?? d.issued);
   return {
     ...some({
-      type: typeOf(d.type), title: sub && !fold(main).includes(fold(sub)) ? `${main}: ${sub}` : main, issued: dated(when?.['date-parts']?.[0]), page: text(d.page).replace(/[–—]/g, '-'),
-      URL: text(d.resource?.primary?.URL) || (/\/\/(?:dx\.)?doi\.org/.test(text(d.URL)) || !text(d.URL) ? doi && `https://doi.org/${doi}` : text(d.URL)), DOI: doi, 'container-title': text(d['container-title']), volume: count(d.volume), issue: count(d.issue),
-      publisher: (d.type === 'posted-content' && text(d.institution?.[0]?.name)) || text(d.publisher), language: text(d.language), abstract: text(d.abstract).replace(/^(?:abstract|summary)[\s:.]+(?=[\p{Lu}\d])/iu, ''), ISBN: isbn13(text(d.ISBN)) ?? '',
+      type: typeOf(d.type), title: sub && !fold(main).includes(fold(sub)) ? `${main}: ${sub}` : main, issued: dated(arr(when['date-parts'])[0]), page: text(d.page).replace(/[–—]/g, '-'),
+      URL: text(rec(rec(d.resource).primary).URL) || (/\/\/(?:dx\.)?doi\.org/.test(text(d.URL)) || !text(d.URL) ? doi && `https://doi.org/${doi}` : text(d.URL)), DOI: doi, 'container-title': text(d['container-title']), volume: count(d.volume), issue: count(d.issue),
+      publisher: (d.type === 'posted-content' && text(rec(arr(d.institution)[0]).name)) || text(d.publisher), language: text(d.language), abstract: text(d.abstract).replace(/^(?:abstract|summary)[\s:.]+(?=[\p{Lu}\d])/iu, ''), ISBN: isbn13(text(d.ISBN)) ?? '',
     }), author: authorsOf(d.author),
   };
 }
 
-export function fromOpenLibrary(isbn: string, d: Any): Csl | null {
-  const title = text(d?.title), sub = text(d?.subtitle);
+export function fromOpenLibrary(isbn: string, answer: unknown): Csl | null {
+  const d = rec(answer), title = text(d.title), sub = text(d.subtitle), called = (all: unknown): string => { const x = arr(all)[0]; return text(rec(x).name ?? x); };
   if (!title) return null;
   return {
-    ...some({ type: 'book', title: sub ? `${title}: ${sub}` : title, issued: dated([year(text(d.publish_date))]), publisher: text(d.publishers?.[0]?.name ?? d.publishers?.[0]), 'publisher-place': text(d.publish_places?.[0]?.name ?? d.publish_places?.[0]), edition: text(d.edition_name), ISBN: isbn }),
-    author: typed((d.authors ?? []).map((a: Any) => text(a.name)).join('\n')),
+    ...some({ type: 'book', title: sub ? `${title}: ${sub}` : title, issued: dated([year(text(d.publish_date))]), publisher: called(d.publishers), 'publisher-place': called(d.publish_places), edition: text(d.edition_name), ISBN: isbn }),
+    author: typed(recs(d.authors).map((a) => text(a.name)).join('\n')),
   };
 }
 
 /** Wikipedia's citation service, in Zotero's form. It must be about this ISBN. */
-export function fromCitoid(isbn: string, d: Any): Csl | null {
-  const x = Array.isArray(d) ? d[0] : null, title = text(x?.title);
+export function fromCitoid(isbn: string, answer: unknown): Csl | null {
+  const x = rec(arr(answer)[0]), title = text(x.title);
   if (!title || !text(x.ISBN).split(/[\s,;]+/).some((i) => isbn13(i) === isbn13(isbn))) return null;
-  const who = (role: string): Name[] => authorsOf((x.creators ?? []).filter((c: Any) => c.creatorType === role).map((c: Any) => ({ given: c.firstName, family: c.lastName, name: c.name })));
+  const who = (role: string): Name[] => authorsOf(recs(x.creators).filter((c) => c.creatorType === role).map((c) => ({ given: c.firstName, family: c.lastName, name: c.name })));
   return {
     ...some({ type: typeOf(x.itemType), title, issued: dated(/^(\d{4})(?:-(\d\d))?/.exec(text(x.date))?.slice(1) ?? [year(text(x.date))]), 'container-title': text(x.bookTitle), publisher: text(x.publisher), 'publisher-place': text(x.place), edition: text(x.edition), language: text(x.language), ISBN: isbn, translator: who('translator'), editor: who('editor') }),
     author: who('author'),
@@ -121,15 +125,15 @@ export function fromEpub(p: { title: string; authors: string[]; isbn: string | n
 export const booksFirst = <T extends { title: string }>(all: T[]): T[] => { const about = (w: T): boolean => /^(?:(?:extended )?summary\b|workbook\b|study guide|analysis of|companion to|conversations on)/i.test(w.title); return [...all.filter((w) => !about(w)), ...all.filter(about)]; };
 
 /** The ISBN of one edition of a work: the same title, best of the year the catalogue names, best in English, else the newest. */
-export function editionOf(editions: Any[], title: string, when: string): string | null {
-  const worth = (e: Any): number => (year(when) && year(text(e.publish_date)) === year(when) ? 1e5 : 0) + ((e.languages ?? []).some((l: Any) => /\/eng$/.test(l.key)) ? 5e4 : 0) + year(text(e.publish_date));
-  const isbn = (e: Any): string | null => [...(e.isbn_13 ?? []), ...(e.isbn_10 ?? [])].map((i) => isbn13(String(i))).find((i) => i) ?? null;
+export function editionOf(editions: Rec[], title: string, when: string): string | null {
+  const worth = (e: Rec): number => (year(when) && year(text(e.publish_date)) === year(when) ? 1e5 : 0) + (recs(e.languages).some((l) => /\/eng$/.test(String(l.key))) ? 5e4 : 0) + year(text(e.publish_date));
+  const isbn = (e: Rec): string | null => [...arr(e.isbn_13), ...arr(e.isbn_10)].map((i) => isbn13(String(i))).find((i) => i) ?? null;
   return editions.filter((e) => isbn(e) && letters(text(e.title)).startsWith(letters(title.split(':')[0]))).sort((a, b) => worth(b) - worth(a)).map(isbn)[0] ?? null;
 }
 
 /** The number of a cover at Open Library with this title on it: a work's own picture may be that of a translation. */
-export function coverOf(editions: Any[], title: string): number | null {
-  const worth = (e: Any): number => ((e.languages ?? []).some((l: Any) => /\/eng$/.test(l.key)) ? 5e4 : 0) + year(text(e.publish_date)), of = (e: Any): number | undefined => (e.covers ?? []).find((c: unknown) => Number(c) > 0);
+export function coverOf(editions: Rec[], title: string): number | null {
+  const worth = (e: Rec): number => (recs(e.languages).some((l) => /\/eng$/.test(String(l.key))) ? 5e4 : 0) + year(text(e.publish_date)), of = (e: Rec): number | undefined => arr(e.covers).map(Number).find((c) => c > 0);
   return editions.filter((e) => of(e) && letters(text(e.title)).startsWith(letters(title.split(':')[0]))).sort((a, b) => worth(b) - worth(a)).map(of)[0] ?? null;
 }
 

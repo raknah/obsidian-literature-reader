@@ -70,7 +70,7 @@ test('a drawing on white takes the colour of the paper, the cover of the book ne
   // Black lines on white, as the page of a cover in black and white and as a figure are.
   const white = new Uint8ClampedArray(120 * 120 * 4).fill(255); for (let i = 0; i < 120; i++) white.fill(0, i * 484, i * 484 + 3);
   const drawn = async (o: any, src: string): Promise<boolean> => {
-    const cls: string[] = [], img: any = { naturalWidth: 400, naturalHeight: 300, dataset: {}, classList: { add: (c: string) => cls.push(c) }, ownerDocument: { createElement: () => ({ getContext: () => ({ fillRect() {}, drawImage() {}, getImageData: () => ({ data: white }) }) }) } };
+    const cls: string[] = [], img: any = { naturalWidth: 400, naturalHeight: 300, dataset: {}, classList: { add: (c: string) => cls.push(c) }, ownerDocument: { win: { createEl: () => ({ getContext: () => ({ fillRect() {}, drawImage() {}, getImageData: () => ({ data: white }) }) }) } } };
     const there = new Promise<void>((done) => { img.addEventListener = (_: string, f: () => void) => { img.seen = f; }; Object.defineProperty(img, 'src', { set() { img.seen(); done(); } }); });
     SectionEl.prototype.picture.call({ from: await Book.open(epub(o)), urls: [], gone: false }, { tag: 'img', attrs: { src }, kids: [] }, { createEl: () => img }, 'OPS/text/a.xhtml');
     await there; return cls.includes('pdfr-drawn');

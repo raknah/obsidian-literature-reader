@@ -5,9 +5,8 @@
 import { Platform, type App, type TFile } from 'obsidian';
 import { fromHocr, readScan, scanPath, type ScanFile, type ScanLine } from '../core/pdf-scan.ts';
 import { isEpub } from '../core/pdf-link.ts';
+import { files, programs } from '../shared/node.ts';
 import { Doc } from './engine.ts';
-
-declare const require: { (n: 'fs'): typeof import('fs'); (n: 'child_process'): typeof import('child_process') };
 
 /** Pages read at the same time (DEFAULT), and how many are read between two savings. */
 const AT_ONCE = 4, SAVE = 25;
@@ -17,7 +16,7 @@ const PATIENCE = 60_000;
 export interface Tesseract { version: string; languages: string[]; read(png: ArrayBuffer, languages: string): Promise<string> }
 
 const run = (file: string, args: string[], input?: ArrayBuffer): Promise<string> => new Promise((done, fail) => {
-  const p = require('child_process').spawn(file, args, { stdio: ['pipe', 'pipe', 'ignore'], timeout: PATIENCE, env: { PATH: '/usr/bin:/bin', OMP_THREAD_LIMIT: '1' } }), out: Uint8Array[] = [];
+  const p = programs().spawn(file, args, { stdio: ['pipe', 'pipe', 'ignore'], timeout: PATIENCE, env: { PATH: '/usr/bin:/bin', OMP_THREAD_LIMIT: '1' } }), out: Uint8Array[] = [];
   p.stdout.on('data', (d: Uint8Array) => out.push(d));
   p.on('error', fail);
   p.on('close', (code: number | null) => (code === 0 ? done(new TextDecoder().decode(joined(out))) : fail(new Error(`Tesseract ended with ${code ?? 'no answer in time'}`))));
@@ -36,7 +35,7 @@ export async function tesseract(): Promise<Tesseract | null> {
   if (Platform.isMobile) return null;
   for (const file of ['/opt/homebrew/bin/tesseract', '/usr/local/bin/tesseract', '/opt/local/bin/tesseract', '/usr/bin/tesseract']) {
     try {
-      if (!require('fs').existsSync(file)) continue;
+      if (!files().existsSync(file)) continue;
       const [version, list] = await Promise.all([run(file, ['--version']), run(file, ['--list-langs'])]);
       return {
         version: /tesseract\s+v?([\d.]+)/i.exec(version)?.[1] ?? '', languages: list.split('\n').slice(1).map((l) => l.trim()).filter((l) => l && !/^(?:osd|snum|equ)$/.test(l)),

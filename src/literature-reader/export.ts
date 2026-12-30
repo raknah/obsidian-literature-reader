@@ -7,6 +7,7 @@ import { prepare, problems, sample, type Article, type Problem } from '../core/a
 import { matching, type Style } from '../core/csl.ts';
 import { SOURCE } from '../core/pdf-link.ts';
 import type { Csl } from '../core/reference.ts';
+import { files, paths, system } from '../shared/node.ts';
 import type { Adding } from './add.ts';
 import type { Bibliography } from './bibliography.ts';
 import type { Library } from './library.ts';
@@ -15,7 +16,7 @@ import { CHICAGO, stylePlaces, Typesetter, type Kind } from './pandoc.ts';
 import type { NoteWriter } from './write.ts';
 
 interface Electron { shell: { openPath(p: string): Promise<string>; showItemInFolder(p: string): void }; remote: { getCurrentWindow(): object; dialog: { showSaveDialog(w: object, o: object): Promise<{ canceled: boolean; filePath?: string }> } } }
-declare const require: { (n: 'electron'): Electron; (n: 'fs'): typeof import('fs'); (n: 'os'): typeof import('os'); (n: 'path'): typeof import('path') };
+declare const require: (n: 'electron') => Electron;
 
 /** What is remembered from one export to the next. The folder is one of this Mac; where it is not, Documents. */
 export interface Exported { style?: string; file?: Kind; folder?: string }
@@ -272,7 +273,7 @@ export class Exporting {
       watch: (changed) => { const soon = debounce(changed, 300, true), ref = app.metadataCache.on('changed', soon); return () => { soon.cancel(); app.metadataCache.offref(ref); }; },
       fix: (x, at) => { if (x.find) p.adding.cited(x.key, at); else if (at) p.adding.edit(at); },
       ask: async (name, kind, folder) => {
-        const { join } = require('path'), dir = folder && require('fs').existsSync(folder) ? folder : join(require('os').homedir(), 'Documents');
+        const { join } = paths(), dir = folder && files().existsSync(folder) ? folder : join(system().homedir(), 'Documents');
         const r = await remote.dialog.showSaveDialog(remote.getCurrentWindow(), { title: 'Export article', defaultPath: join(dir, `${normalizePath(name)}.${kind}`), filters: [{ name: kind === 'pdf' ? 'PDF' : 'Word', extensions: [kind] }] });
         return r.canceled || !r.filePath ? null : r.filePath;
       },

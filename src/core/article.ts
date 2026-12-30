@@ -53,7 +53,7 @@ export function prepare(note: string, around: Around): Article {
   s = swapped(s, standing(s, /\$\$[\s\S]+?\$\$|(`+)(?!`)[\s\S]*?[^`]\1(?!`)|(\$)(?=\S)(?:\\.|[^$\\\n])*?[^\s\\$]\$(?!\d)|<(?:https?:|mailto:)?[^\s<>]*[@:][^\s<>]*>/g, (b, m) => !m[2] || !/[\\$]/.test(b)), keep);
   // At the end of a line the space before it goes too.
   s = s.replace(/[ \t]*%%(?:(?!%%)[\s\S])*%%(?=[ \t]*(?:\n|$))|%%(?:(?!%%)[\s\S])*%%/g, '');
-  s = s.replace(/!\[\[([^\]|\n]+)(?:\|([^\]\n]*))?\]\]/g, (_, l: string, say = '') => picture(l.trim(), say.trim()))
+  s = s.replace(/!\[\[([^\]|\n]+)(?:\|([^\]\n]*))?\]\]/g, (_: string, l: string, say?: string) => picture(l.trim(), (say ?? '').trim()))
     .replace(/!\[([^\]\n]*)\]\(<?([^)>\n]+?)>?(?:\s+"[^"\n]*")?\)/g, (m: string, say: string, l: string) => (/^[a-z][a-z\d+.-]+:/i.test(l) ? keep(m) : picture(unescaped(l), say)));
   function picture(l: string, say: string): string {
     const path = around.file(l);

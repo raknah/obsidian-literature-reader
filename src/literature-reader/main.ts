@@ -219,7 +219,7 @@ export default class LiteratureReaderPlugin extends Plugin {
     if (!Platform.isMobile) this.registerEditorSuggest(new CiteSuggest(this.app, () => this.bibliography.entries(), () => !this.othersCite()));
     this.addRibbonIcon('book-plus', 'Add a book or paper', () => this.adding.window());
     this.registerEditorExtension(quietHeading() as Extension);
-    this.registerMarkdownPostProcessor((el) => quietRendered(el));
+    this.registerMarkdownPostProcessor((el, ctx) => quietRendered(el, ctx));
     this.registerEditorExtension(keptLook() as Extension); this.registerMarkdownPostProcessor((el, ctx) => keptRendered(el, ctx));
     this.registerEditorExtension(quietLinks() as Extension); this.registerMarkdownPostProcessor((el) => quietRefs(el));
     this.addSettingTab(new ReaderSettings(this.app, this));
@@ -629,7 +629,7 @@ export default class LiteratureReaderPlugin extends Plugin {
             path = kept.path;
             this.did(pdf, { undo: () => kept.undo().then(() => void new Notice(`${meaning.word} is taken back.`), (e: Error) => void new Notice(`${meaning.word} stays: ${e.message}`, 8000)) });
             done();
-          } catch (e) { console.error('Literature Reader', e); new Notice(`${meaning.word} was not kept: ${(e as Error).message}`, 10000); failed(e as Error); }
+          } catch (e) { console.error('Literature Reader', e); new Notice(`${meaning.word} was not kept: ${(e as Error).message}`, 10000); failed(e instanceof Error ? e : new Error(String(e))); }
         }));
       },
       onReading: (t) => this.queue(pdf, async () => {

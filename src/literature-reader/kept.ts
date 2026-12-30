@@ -28,11 +28,16 @@ export const keptLook = (): unknown => ViewPlugin.fromClass(class {
 
 /** The same in reading view, one block at a time. */
 export function keptRendered(el: HTMLElement, ctx: Pick<MarkdownPostProcessorContext, 'getSectionInfo'>): void {
-  for (const c of Array.from(el.querySelectorAll<HTMLElement>('.callout'))) if (c.getAttribute('data-callout') === 'hl') endTags(c);
+  for (const c of Array.from(el.querySelectorAll<HTMLElement>('.callout'))) if (c.getAttribute('data-callout') === 'hl') { kind(c); endTags(c); }
   const some = el.querySelector<HTMLElement>('h1, hr, .callout'), info = some && ctx.getSectionInfo(el), k = info ? keptIn(info.text) : null;
   if (!some || !k) return;
   const at = info!.text.split('\n').slice(0, info!.lineStart).reduce((n, l) => n + l.length + 1, 0);
   if (at === k.head) { some.addClass('pdfr-kept-top'); some.dataset.count = String(k.count); } else if (at === k.rule) some.addClass('pdfr-kept-rule'); else if (at > k.head && at < k.end) el.addClass('pdfr-kept');
+}
+/** What gives it another colour: a link to a note in its line, or the tag of what is asked on cards. */
+function kind(callout: HTMLElement): void {
+  callout.toggleClass('pdfr-hl-tagged', Array.from(callout.querySelectorAll('.callout-title a.internal-link')).some((a) => !(a.getAttribute('data-href') ?? '').includes('.pdf')));
+  callout.toggleClass('pdfr-hl-spaced', Array.from(callout.querySelectorAll('a.tag')).some((a) => a.getAttribute('href') === '#spaced'));
 }
 /** Tags at the very end of a quotation: what they say is said by its line. */
 function endTags(callout: HTMLElement): void {

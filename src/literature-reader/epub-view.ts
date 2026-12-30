@@ -5,7 +5,7 @@ import type { Part } from '../core/pdf-layers.ts';
 import type { Printed } from '../core/pdf-pages.ts';
 import { cited } from '../core/pdf-source.ts';
 import type { Spot } from '../core/pdf-text.ts';
-import { BOOK_LOOK, bookLook, changed, graded, percent, RANGES, roomOf, stepped, styleOf, within, type BookLook, type Grades, type Paper, type Range, WEIGHTS } from '../core/reading-look.ts';
+import { BOOK_LOOK, bookLook, changed, graded, percent, RANGES, roomOf, stepped, styleOf, within, type BookLook, type Grades, type Paper, WEIGHTS } from '../core/reading-look.ts';
 import type { Source } from './engine.ts';
 import { Book } from './epub-engine.ts';
 import { BookStyles, SectionEl } from './epub-section.ts';
@@ -35,7 +35,7 @@ export class EpubView extends ReaderView {
   }
   private dress(book: Book): void {
     this.styles?.drop(); this.styles = new BookStyles(book, this.contentEl.ownerDocument);
-    this.watch?.disconnect(); this.watch = new (this.contentEl.win as unknown as typeof globalThis).ResizeObserver(() => { this.contentEl.win.requestAnimationFrame(() => { if (this.doc && this.contentEl.clientWidth && this.grown()) this.anchored(() => this.layout()); }); });
+    this.watch?.disconnect(); this.watch = new (this.contentEl.win as Window & { ResizeObserver: typeof ResizeObserver }).ResizeObserver(() => { this.contentEl.win.requestAnimationFrame(() => { if (this.doc && this.contentEl.clientWidth && this.grown()) this.anchored(() => this.layout()); }); });
   }
   getViewType(): string { return BOOK; }
   getIcon(): string { return 'book-open'; }
@@ -112,7 +112,7 @@ export class EpubView extends ReaderView {
   protected paper(): Paper { return this.look.paper; }
   protected setPaper(paper: Paper): void { this.host.data.book = changed({ ...this.look, paper }); }
   protected options(c: Card): void {
-    const l = this.look, by = (k: 'line' | 'par' | 'letters' | 'words', dir: number, from: number): (() => void) | null => { const to = stepped(from, dir, RANGES[k] as Range); return to === null ? null : () => this.keep({ [k]: to }); };
+    const l = this.look, by = (k: 'line' | 'par' | 'letters' | 'words', dir: number, from: number): (() => void) | null => { const to = stepped(from, dir, RANGES[k]); return to === null ? null : () => this.keep({ [k]: to }); };
     const size = (dir: number): (() => void) | null => (stepped(l.size, dir, RANGES.size) === null ? null : () => this.larger(dir));
     c.size(percent(l.size), size(-1), size(1), this.resized() ? () => this.usual() : null, 'every book');
     c.fonts(l.font, (font) => this.keep({ font }));

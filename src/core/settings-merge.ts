@@ -43,7 +43,7 @@ export function withChanges(data: Json, changes: readonly Change[], always = fal
     if (at === null || (at !== undefined && !isObject(at)) || (!always && !same(isObject(at) ? at[last] : undefined, c.was))) continue;
     if (c.now === undefined) { if (isObject(at)) delete at[last]; continue; }
     let to = out;
-    for (const k of way) to = (isObject(to[k]) ? to[k] : (to[k] = {})) as Json;
+    for (const k of way) { const next = to[k]; to = isObject(next) ? next : (to[k] = {}); }
     to[last] = copy(c.now);
   }
   return out;

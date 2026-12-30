@@ -70,6 +70,7 @@ export class El {
 }
 export const page = (): El => { const e = new El(); e.root = true; return e; };
 export const doc: any = { activeElement: null, on: {} as Record<string, unknown>, createElement: (t: string) => new El(t), addEventListener() {}, removeEventListener() {} };
+doc.win = { createEl: (t: string, o?: any) => new El(t, o), createDiv: (o?: any) => new El('div', o) };
 doc.body = new El('body'); doc.body.root = true;   // what hangs on it is on the page
 
 export const notices: string[] = [];
@@ -110,7 +111,7 @@ class Setting {
   }
 }
 class Component { load() {} unload() {} register() {} registerEvent() {} registerInterval() {} registerEditorExtension() {} registerEditorSuggest() {} registerMarkdownPostProcessor() {} registerDomEvent(el: El, t: string, f: (e: any) => void) { el.addEventListener?.(t, f); } addChild(c: unknown) { return c; } removeChild() {} }
-class Modal extends Component { setTitle() {} app: any; contentEl = page(); titleEl = page(); modalEl = page(); constructor(app: any) { super(); this.app = app; } shut = false; open() { (this as any).onOpen?.(); } close() { this.shut = true; (this as any).onClose?.(); } }
+class Modal extends Component { setTitle() {} app: any; containerEl = page(); contentEl = page(); titleEl = page(); modalEl = page(); constructor(app: any) { super(); this.app = app; } shut = false; open() { (this as any).onOpen?.(); } close() { this.shut = true; (this as any).onClose?.(); } }
 class SuggestModal extends Modal { setPlaceholder() {} setInstructions() {} getSuggestions(_q: string): any { return []; } choose(q: string, i = 0): any { const x = this.getSuggestions(q)[i]; (this as any).onChooseSuggestion(x, {}); return x; } }
 class Plugin extends Component { app: any; manifest = { id: 'x', name: 'X' }; constructor(app: any) { super(); this.app = app; }
   registerView() {} addRibbonIcon() {} addCommand() {} addSettingTab() {} addStatusBarItem() { return new El(); } async loadData() { return null; } async saveData() {} }
@@ -159,7 +160,7 @@ export function findable(tab: any, query: string): string[] {
   return rows(tab.getSettingDefinitions()).filter((d) => (d.searchable ?? true) && text(d).includes(query.toLowerCase())).map((d) => d.name);
 }
 
-export const obsidian: Record<string, any> = { requireApiVersion: () => true, EditorSuggest, sanitizeHTMLToDom: (html: string) => new El('fragment', { text: html }), Platform: { isMacOS: true, isMobile: false } as Record<string, boolean>, Component, Modal, SuggestModal, Plugin, ItemView, FileView: ItemView, TextFileView: ItemView, PluginSettingTab, Setting, Notice, TFile, TAbstractFile: TFile, TFolder: class TFolder {}, FileSystemAdapter, Menu: Component, Scope: class { keys: { mods: string[]; key: string; fn: (e: any) => unknown }[] = []; register(mods: string[], key: string, fn: (e: any) => unknown) { const k = { mods: mods ?? ['any'], key, fn }; this.keys.push(k); return k; } unregister(k: any) { this.keys = this.keys.filter((x) => x !== k); } },
+export const obsidian: Record<string, any> = { requireApiVersion: () => true, EditorSuggest, sanitizeHTMLToDom: (html: string) => new El('fragment', { text: html }), Platform: { isMacOS: true, isMobile: false, get isDesktop() { return !this.isMobile; } } as Record<string, boolean>, Component, Modal, SuggestModal, Plugin, ItemView, FileView: ItemView, TextFileView: ItemView, PluginSettingTab, Setting, Notice, TFile, TAbstractFile: TFile, TFolder: class TFolder {}, FileSystemAdapter, Menu: Component, Scope: class { keys: { mods: string[]; key: string; fn: (e: any) => unknown }[] = []; register(mods: string[], key: string, fn: (e: any) => unknown) { const k = { mods: mods ?? ['any'], key, fn }; this.keys.push(k); return k; } unregister(k: any) { this.keys = this.keys.filter((x) => x !== k); } },
   setIcon() {}, loadPdfJs: async () => ({}), getLinkpath: (l: string) => l.split('|')[0].split('#')[0], normalizePath: (p: string) => p.replace(/\/+/g, '/').replace(/^\/|\/$/g, ''), debounce: (f: unknown) => f, requestUrl: async () => ({ status: 500, headers: {} }), parseYaml: (t: string) => Object.fromEntries(t.split('\n').filter((l) => /^[\w()-]+:/.test(l)).map((l) => { const i = l.indexOf(':'); return [l.slice(0, i), l.slice(i + 1).trim().replace(/^"|"$/g, '')]; })), getFrontMatterInfo: (t: string) => { const m = /^---\n([\s\S]*?)\n---/.exec(t); return { exists: !!m, frontmatter: m?.[1] ?? '', contentStart: m ? m[0].length + 1 : 0 }; }, MarkdownRenderer: { async render() {} } };
 
 /** The exports of one source file, run against the stubs. */
@@ -168,7 +169,7 @@ export function adapter<T = Record<string, any>>(file: string): T {
   const mod = { exports: {} as T };
   const real = createRequire(import.meta.url);
   const need = (n: string) => (obsidian.Platform.isMobile && ['fs', 'os', 'path'].includes(n) ? (() => { throw new Error(`no ${n} on a phone`); })() : n === 'obsidian' ? obsidian : n === '@codemirror/view' ? { ViewPlugin: { fromClass: () => ({}) }, EditorView: { updateListener: { of: () => ({}) } } } : n.startsWith('@') || n === 'electron' ? {} : real(n));
-  const window: any = { setTimeout, clearTimeout, setInterval: () => 0, clearInterval() {}, document: doc, matchMedia: () => ({ matches: true }), getSelection: () => null };
+  const window: any = { ...doc.win, setTimeout, clearTimeout, setInterval: () => 0, clearInterval() {}, document: doc, matchMedia: () => ({ matches: true }), getSelection: () => null };
   runInNewContext(code, { module: mod, exports: mod.exports, require: need, console, process, Buffer, TextEncoder, TextDecoder, URL, URLSearchParams, Blob, Response, CompressionStream, DecompressionStream, structuredClone, setTimeout, clearTimeout, requestAnimationFrame: () => 0, ResizeObserver: class { observe() {} unobserve() {} disconnect() {} }, cancelAnimationFrame() {}, crypto, getComputedStyle: (e?: El) => (e?.isConnected ? { getPropertyValue: () => 'red', color: 'rgb(251, 70, 76)' } : { getPropertyValue: () => '', color: '' }), CSS: { escape: (s: string) => s },
     createSpan: (o?: any) => new El('span', o), createFragment: (f?: (e: El) => void) => { const e = new El('fragment'); f?.(e); return e; },
     window, activeWindow: window, document: doc, activeDocument: doc, HTMLElement: El, HTMLInputElement: El, HTMLTextAreaElement: El, Node: El, Element: El, navigator: { platform: 'MacIntel' }, Map, Date, Math, JSON, Intl, performance });

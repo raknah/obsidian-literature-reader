@@ -12,6 +12,9 @@ const STOP = /[,;:)]$|[\p{L}\p{M}]{3}\.$|\p{L}\.\p{L}\.$/u;
 const clean = (s: string): string => accents(s).replace(/[ﬀ-ﬆ]/g, (c) => c.normalize('NFKD')).normalize('NFC');
 const EDGE = /^[^\p{L}\p{M}\p{N}]+|[^\p{L}\p{M}\p{N}]+$/gu;
 
+/** What a run of text is given: letters, and by how much the next one is pulled back. */
+type Glyph = number | { unicode?: string; isSpace?: boolean } | null;
+
 export class Spaces {
   private words: Vocabulary;
   /** Words with a narrow gap in them, as the text has them, and their parts. */
@@ -23,20 +26,20 @@ export class Spaces {
   constructor(words: Vocabulary) { this.words = words; }
 
   /** A page, as PDF.js has it for drawing. */
-  add(fn: number[], args: any[], ops: { showText: number; setCharSpacing?: number; setFont?: number; save?: number; restore?: number }): void {
+  add(fn: number[], args: unknown[], ops: { showText: number; setCharSpacing?: number; setFont?: number; save?: number; restore?: number }): void {
     // Some files put a space after every letter and pull the next one back; only both together are the gap.
     let set = { after: 0, size: 1 };
     const kept: (typeof set)[] = [];
     fn.forEach((f, k) => {
-      const a = args[k];
-      if (f === ops.showText) this.run(a?.[0] ?? [], set.after / set.size * 1000);
+      const a = args[k] as unknown[] | null | undefined;
+      if (f === ops.showText) this.run((a?.[0] ?? []) as Glyph[], set.after / set.size * 1000);
       else if (f === ops.setCharSpacing) set = { ...set, after: Number(a?.[0]) || 0 };
       else if (f === ops.setFont) set = { ...set, size: Math.abs(Number(a?.[1])) || 1 };
       else if (f === ops.save) kept.push(set);
       else if (f === ops.restore) set = kept.pop() ?? set;
     });
   }
-  private run(glyphs: any[], after: number): void {
+  private run(glyphs: Glyph[], after: number): void {
     const g: { c: string; gap: number; space: boolean }[] = [];
     let gap = 0;
     for (const x of glyphs) {

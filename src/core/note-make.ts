@@ -91,7 +91,7 @@ const ITS_OWN = new Set(['literature']);
 export function chapterProps(book: Props | null | undefined, part: Part): { props: Props; more: Props } {
   const p = book ?? {}, texts = (v: unknown): string[] => [v].flat().filter((x): x is string => typeof x === 'string').map(clean).filter(Boolean), plain = (v: unknown): boolean => ['string', 'number', 'boolean'].includes(typeof v);
   const of = texts(p['title-short'])[0] ?? texts(p.title)[0], tags = texts(p.tags).filter((t) => !ITS_OWN.has(t.replace(/^#/, '').toLowerCase())), related = texts(p.related);
-  const more = Object.fromEntries(Object.entries(p).filter(([k, v]) => !OF_THE_NOTE.has(k.toLowerCase()) && (Array.isArray(v) ? v.length > 0 && v.every(plain) : plain(v) && String(v).trim())).map(([k, v]) => [k, typeof v === 'string' ? clean(v) : Array.isArray(v) ? v.map((x: unknown) => (typeof x === 'string' ? clean(x) : x)) : v])) as Props;
+  const more = Object.fromEntries(Object.entries(p).filter(([k, v]) => !OF_THE_NOTE.has(k.toLowerCase()) && (Array.isArray(v) ? v.length > 0 && v.every(plain) : plain(v) && String(v).trim())).map(([k, v]) => [k, typeof v === 'string' ? clean(v) : Array.isArray(v) ? v.map((x: unknown) => (typeof x === 'string' ? clean(x) : x)) : v]));
   return { props: { ...(of ? { book: of } : {}), ...(part.chapter !== undefined && part.chapter !== '' ? { chapter: part.chapter } : {}), ...(part.pages ? { pages: part.pages } : {}), ...(tags.length ? { tags } : {}), ...(related.length ? { related } : {}) }, more };
 }
 

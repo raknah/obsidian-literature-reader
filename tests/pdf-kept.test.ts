@@ -21,3 +21,19 @@ test('in reading view the heading, the rule and the callouts of that section are
   assert.ok(h.children[0].hasClass('pdfr-kept-top')); assert.equal(h.children[0].dataset.count, '2'); assert.ok(block((e) => e.createEl('hr'), line('---', 20)).children[0].hasClass('pdfr-kept-rule'));
   assert.ok(block(callout, line('> [!hl', at)).hasClass('pdfr-kept')); assert.ok(!block(callout, line('> [!hl')).hasClass('pdfr-kept')); assert.ok(!block(callout, line('> [!hl', NOTE.indexOf('# Later'))).hasClass('pdfr-kept')); assert.ok(!block(callout, null).hasClass('pdfr-kept'));
 });
+test('a highlight says by a class what gives it its colour: a link to a note, not to a file, and the tag of the cards', () => {
+  const one = (hrefs: string[], tag = ''): El => {
+    const el = block((e) => {
+      const c = e.createDiv({ cls: 'callout' }); c.dataset.callout = 'hl'; c.setAttr('data-callout', 'hl');
+      const t = c.createDiv({ cls: 'callout-title' });
+      for (const h of hrefs) t.createEl('a', { cls: 'internal-link', attr: { 'data-href': h } });
+      if (tag) c.createDiv({ cls: 'callout-content' }).createEl('p').createEl('a', { cls: 'tag', text: tag, attr: { href: tag } });
+    }, null);
+    return el.children[0];
+  };
+  const says = (c: El): string[] => ['pdfr-hl-tagged', 'pdfr-hl-spaced'].filter((x) => c.hasClass(x));
+  assert.deepEqual(says(one(['a.pdf#page=3'])), []);
+  assert.deepEqual(says(one(['a.pdf#page=3', 'Idea'])), ['pdfr-hl-tagged']);
+  assert.deepEqual(says(one(['a.pdf#page=3'], '#spaced')), ['pdfr-hl-spaced']);
+  assert.deepEqual(says(one(['a.pdf#page=3'], '#other')), []);
+});

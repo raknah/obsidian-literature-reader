@@ -120,7 +120,7 @@ const known = new Map<string, boolean>();
 const heavy = new Map<string, Grades>();
 /** Which weights a font has on this device. `family`: as in a style. */
 export function gradesIn(family: string, d: Document): Grades {
-  const had = heavy.get(family), g = had ? null : d.createElement('canvas').getContext('2d');
+  const had = heavy.get(family), g = had ? null : d.win.createEl('canvas').getContext('2d');
   if (had || !g?.measureText) return had ?? GRADES;
   const is = gradesOf((w) => { g.font = `${w} 72px ${family}`; return g.measureText('mmmmMMMwwlliI10&').width; });
   // One that is still being loaded has only what stands in for it.
@@ -131,7 +131,7 @@ export function gradesIn(family: string, d: Document): Grades {
 export function installed(font: string, d: Document): boolean {
   const had = known.get(font);
   if (had !== undefined) return had;
-  const g = d.createElement('canvas').getContext('2d');
+  const g = d.win.createEl('canvas').getContext('2d');
   if (!g?.measureText) return true;
   const wide = (f: string): number => { g.font = `72px ${f}`; return g.measureText('mmmmMMMwwlliI10&').width; };
   const is = ['monospace', 'serif', 'sans-serif'].some((f) => Math.abs(wide(`"${font}", ${f}`) - wide(f)) > 0.01);

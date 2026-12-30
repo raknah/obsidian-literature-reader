@@ -34,7 +34,7 @@ export interface PenOptions {
   home?: string;
   /** Set when a highlight is being changed; then what you do is done at once. `words`: what you wrote about it, and where. */
   now?: { color: string; concepts: string[]; words?: { text: string; note: string; go(): void }[] };
-  onMark(m: Marking): void; onTag?(t: Tag, on: boolean): void; onWords?(words: string): void; /** The quotation of a highlight that is there, and what you typed: into `note`. */ onQuote?(words: string): void; onQuoted?(q: Quoting): void;
+  onMark(m: Marking): void; onTag?(t: Tag, on: boolean): void; onWords?(words: string): void; /** The quotation of a highlight that is there, and what you typed: into `note`. */ onQuote?: (words: string) => void; onQuoted?(q: Quoting): void;
   onRemove?: () => void; onShow?: () => void; onReference?: () => void; onSource?: () => void; onClose?(): void;
 }
 export interface Pen {
@@ -104,6 +104,7 @@ export function openPen(o: PenOptions): Pen {
   if (o.onRemove) act('Remove', 'trash-2', o.onRemove);
 
   for (const w of o.now?.words ?? []) {
+    into.addClass('has-line');
     const b = wrote.createEl('button', { cls: 'pdfr-mine' });
     b.createSpan({ text: plainly(w.text) }); b.createEl('small', { text: w.note });
     b.addEventListener('click', () => { w.go(); close(); });
@@ -139,6 +140,7 @@ export function openPen(o: PenOptions): Pen {
     const lists = [top.createDiv({ cls: 'pdfr-names' })], names = menu(lists[0], () => {}), says = into.createDiv({ cls: 'pdfr-into', attr: { id: 'pdfr-into' } }), under = into.createDiv({ cls: 'pdfr-over' }), words = under.createEl('textarea', { attr: { 'aria-labelledby': 'pdfr-into', rows: '1' } });
     lists.push(under.createDiv({ cls: 'pdfr-names' }));
     const links = menu(lists[1], () => {}), foot = into.createDiv({ cls: 'pdfr-foot' });
+    into.addClass('has-line');
     const quote = foot.createEl('button', { cls: 'pdfr-quote', text: 'Add with quotation' });
     quote.createEl('kbd', { text: `${Platform.isMacOS ? '⌘' : 'Ctrl'} Enter` }); quote.addEventListener('click', () => finish(true));
     // The button of Enter is the last one, at the corner.

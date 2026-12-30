@@ -1,6 +1,7 @@
 /** The top of a literature note, drawn above its properties: what the work is, how far you have read it, and the way back in. Nothing of it is in the note. */
 import { Decoration, ViewPlugin, type DecorationSet, type EditorView, type ViewUpdate } from '@codemirror/view';
-import { getLinkpath, Platform, type App, type MarkdownView, type TFile } from 'obsidian';
+import { getLinkpath, Platform, type App, type MarkdownPostProcessorContext, type MarkdownView, type TFile } from 'obsidian';
+import { FILE, headingLists, LOOK } from '../core/heading-lists.ts';
 import type { Found } from '../core/pdf-callout.ts';
 import { colourOf } from '../core/pdf-colors.ts';
 import { along, firstNames, isPdfHeading, passages, workOf, type Work } from '../core/pdf-head.ts';
@@ -42,11 +43,11 @@ export class Heads {
       if (!work || !box?.parentElement) { this.away(v); continue; }
       const pdf = this.pdfOf(note), marks = pdf ? (await this.host.marks.found(pdf, note)).map((m) => m.found) : [];
       if (turn !== this.turn) return;
-      if (v.file === note) this.draw(v, note, work, pdf, marks, box);
+      if (v.file === note) { this.draw(v, note, work, pdf, marks, box); again(v.contentEl); }
     }
   }
   clear(): void { this.turn++; for (const v of [...this.drawn.keys()]) this.away(v); }
-  private away(v: NoteView): void { const d = this.drawn.get(v); if (d) { d.el.remove(); this.tidy.clear(d.box); } this.drawn.delete(v); v.contentEl.removeClass('pdfr-note'); v.contentEl.removeClass('pdfr-named'); }
+  private away(v: NoteView): void { const d = this.drawn.get(v); if (d) { d.el.remove(); this.tidy.clear(d.box); } this.drawn.delete(v); v.contentEl.removeClass('pdfr-note'); v.contentEl.removeClass('pdfr-named'); v.contentEl.removeClass('pdfr-covered'); }
 
   /** Notes in the folders of references, and any note that has a PDF of its own. */
   private work(note: TFile): Work | null {
@@ -70,7 +71,7 @@ export class Heads {
     if (old && old.box !== box) { this.tidy.clear(old.box); old.box = box; }
     this.tidy.draw(box, note.path);
     if (kept?.says === says) { if (kept.el.nextElementSibling !== box) box.parentElement!.insertBefore(kept.el, box); return; }
-    const el = box.ownerDocument.createElement('div'); el.addClass('pdfr-head');
+    const el = box.ownerDocument.win.createDiv({ cls: 'pdfr-head' });
     // A click here is not a click into the text.
     el.addEventListener('mousedown', (e) => e.stopPropagation());
     const change = (c: Partial<typeof now>): void => { Object.assign(this.drawn.get(v)!, c); void this.update(); };
@@ -90,6 +91,7 @@ export class Heads {
     }
     if (work.where) words.createDiv({ cls: 'pdfr-in', text: work.where });
     const cover = work.cover ? this.app.metadataCache.getFirstLinkpathDest(work.cover, note.path) : null;
+    v.contentEl.toggleClass('pdfr-covered', !!cover);
     if (cover) top.createEl('img', { attr: { src: this.app.vault.getResourcePath(cover), alt: '' } });
 
     const quiet = (row: HTMLElement): void => {
@@ -146,18 +148,32 @@ export class Heads {
   }
 }
 
-/** Marks the heading that is only the link to the PDF; the style makes it small where the head says the title already. */
+/** Marks the heading that is only the link to the PDF, which the style makes small where the head says the title already, and the lists of linked headings. */
 export const quietHeading = (): unknown => ViewPlugin.fromClass(class {
   decorations: DecorationSet;
   constructor(view: EditorView) { this.decorations = headings(view); }
-  update(u: ViewUpdate): void { if (u.docChanged || u.viewportChanged) this.decorations = headings(u.view); }
+  update(u: ViewUpdate): void { if (u.docChanged) this.decorations = headings(u.view); }
 }, { decorations: (p) => p.decorations });
 function headings(view: EditorView): DecorationSet {
-  const out = [];
-  for (const { from, to } of view.visibleRanges) for (let at = from; at <= to;) { const l = view.state.doc.lineAt(at); if (isPdfHeading(l.text)) out.push(Decoration.line({ class: 'pdfr-file' }).range(l.from)); at = l.to + 1; }
-  return Decoration.set(out);
+  const { doc } = view.state;
+  return Decoration.set([...headingLists(doc.iterLines())].map(([n, cls]) => Decoration.line({ class: cls.join(' ') }).range(doc.line(n + 1).from)));
 }
+
+type Section = Pick<MarkdownPostProcessorContext, 'getSectionInfo'>;
+/** The headings of reading view and who knows where they stand: a line written below one changes what it is, and Obsidian does not draw it again. */
+const sections = new WeakMap<HTMLElement, Section>();
+let last: { text: string; lists: Map<number, string[]> } | null = null;
 /** The same in reading view. */
-export function quietRendered(el: HTMLElement): void {
-  for (const h of Array.from(el.querySelectorAll('h1'))) if (isPdfHeading(`# ${h.getAttribute('data-heading') ?? ''}`)) h.addClass('pdfr-file');
+export function quietRendered(el: HTMLElement, ctx: Section): void {
+  const h = el.querySelector<HTMLElement>('h1, h2, h3, h4, h5, h6'), info = h && ctx.getSectionInfo(el);
+  if (h && !info) h.toggleClass(FILE, h.tagName === 'H1' && isPdfHeading(`# ${h.getAttribute('data-heading') ?? ''}`)); // not drawn from a note's own lines
+  if (!info) return;
+  sections.set(el, ctx);
+  if (last?.text !== info.text) last = { text: info.text, lists: headingLists(info.text.split('\n'), true) };
+  const now = last.lists.get(info.lineStart) ?? [];
+  for (const c of [...Object.values(LOOK), FILE]) h.toggleClass(c, now.includes(c));
+}
+/** All of them that are on the page now. */
+function again(root: HTMLElement): void {
+  for (const h of Array.from(root.querySelectorAll<HTMLElement>('.markdown-preview-view :is(h1, h2, h3, h4, h5, h6)'))) { const el = h.parentElement, ctx = el && sections.get(el); if (ctx) quietRendered(el, ctx); }
 }

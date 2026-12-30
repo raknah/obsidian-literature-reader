@@ -798,7 +798,7 @@ export class ReaderView extends FileView {
         // Letters are measured on the first few pages with text, large enough to see where they end.
         const near = this.facts.filter((f) => f.letters).length < 3;
         const p = await doc.pdf.getPage(page), scale = (near ? LOOK * 3 : LOOK) / this.sizes[page - 1].w, viewport = p.getViewport({ scale });
-        const canvas = this.contentEl.ownerDocument.createElement('canvas');
+        const canvas = this.contentEl.ownerDocument.win.createEl('canvas');
         canvas.width = Math.round(viewport.width); canvas.height = Math.round(viewport.height);
         const g = canvas.getContext('2d', { willReadFrequently: true })!;
         const [items] = await Promise.all([doc.items(page), p.render({ canvas, canvasContext: g, viewport }).promise]);
@@ -826,7 +826,7 @@ export class ReaderView extends FileView {
     // Without text there is no type to go by: a line of about 40 ems.
     const w = bodyPt ? pageWidth({ pagePt: usual.w, cropW, bodyPt, xHeight: letters, noteXHeightPx: font.ex, panePx: room, size }) : Math.min(room, font.em * 40 * size);
     const best = bodyPt ? font.ex * size / (bodyPt * letters) : w / (usual.w * cropW), one = bodyPt ? font.ex / (bodyPt * letters) : font.em * 40 / (usual.w * cropW), free = typeof fit === 'number';
-    const usualScale = fit === undefined ? w / (usual.w * cropW) : free ? one * (fit as number) : Math.min(room / (usual.w * cropW), fit === 'page' ? high / (usual.h * side(1).h) : Infinity), shownW = usual.w * cropW * usualScale, left = Math.max(LEFT, (width - shownW) / 2 - 8);
+    const usualScale = fit === undefined ? w / (usual.w * cropW) : free ? one * fit : Math.min(room / (usual.w * cropW), fit === 'page' ? high / (usual.h * side(1).h) : Infinity), shownW = usual.w * cropW * usualScale, left = Math.max(LEFT, (width - shownW) / 2 - 8);
     let zoomed = 0;
     const pages = this.sizes.map((s, i) => {
       const like = Math.abs(s.w / s.h - usual.w / usual.h) < 0.02 * usual.w / usual.h, base = like ? side(i + 1) : WHOLE, ink = this.inks.get(i + 1);

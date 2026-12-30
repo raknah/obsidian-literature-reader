@@ -125,7 +125,7 @@ export class ReaderSettings extends PluginSettingTab {
     const p = this.plugin, now = p.prefs();
     const place = (name: string, desc: string, k: 'folder' | 'files' | 'books' | 'covers' | 'bibliography'): SettingDefinitionRender => row(name, desc, (s) => s.addText((t) => {
       t.setValue(now[k]).setPlaceholder(DEFAULTS[k]);
-      t.inputEl.addClass('pdfr-path');
+      t.inputEl.addClass('pdfr-path'); s.controlEl.addClass('pdfr-beside');
       // On leaving the field, or every letter on the way would be a folder.
       t.inputEl.addEventListener('change', () => { void p.set({ [k]: t.getValue().trim().replace(/^\/+|\/+$/g, '') || (k === 'bibliography' || k === 'books' ? '' : DEFAULTS[k]) }); });
     }), k === 'bibliography' ? {} : { aliases: [`Folder of ${name.toLowerCase()}`] });
@@ -167,7 +167,7 @@ export class ReaderSettings extends PluginSettingTab {
     }, { aliases: [k.name, 'Kind of note', 'Template', 'Folder'] }));
     const quoted = row('Quoted source', 'The template for the note of a text that a book quotes (S). Text, chapter, verses and source go into it; without a template the note has just these.', (s) => {
       field(s, 'Template of a quoted source', p.prefs().quoted, 'No template', (v, put) => { put(pathOf(v)); void p.set({ quoted: pathOf(v) }); });
-      s.controlEl.querySelector('input')?.addClass('pdfr-path');
+      s.controlEl.querySelector('input')?.addClass('pdfr-path'); s.controlEl.addClass('pdfr-beside');
     });
     const adding = row('Add a kind', '', (s) => {
       const o = { name: '', folder: '', template: '' };

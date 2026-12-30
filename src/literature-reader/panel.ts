@@ -321,7 +321,7 @@ export class Panel {
     const shows = (n: number): boolean => { const top = Math.floor((n - 1) / this.cols) * this.row + PAD; return top + this.row > list.scrollTop && top < list.scrollTop + list.clientHeight; };
     const page = all.filter(shows).find(want) ?? all.find(want);
     if (page === undefined) return;
-    const canvas = this.el.ownerDocument.createElement('canvas'), px = this.pixels(page);
+    const canvas = this.el.ownerDocument.win.createEl('canvas'), px = this.pixels(page);
     canvas.addClass('pdfr-pg-ink');
     const task = this.v.doc!.thumb!(page, px, canvas), job = this.job = { page, task };
     task.done.then(() => {

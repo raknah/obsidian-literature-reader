@@ -7,8 +7,7 @@ import { scanWords } from '../core/pdf-scan.ts';
 import type { Span, TextItem } from '../core/pdf-text.ts';
 import type { Box, Ink } from '../core/pdf-trim.ts';
 import type { Doc, PageLink } from './engine.ts';
-
-type Any = any;
+import type { Drawing, PdfPage, Viewport } from './pdfjs.ts';
 
 /** Where the page stands: the cut page in pixels, and how many pixels a point takes. */
 export interface Dims { left: number; top: number; w: number; h: number; scale: number; crop: Box }
@@ -34,7 +33,7 @@ export class PageEl {
   private doc: Doc;
   private dims: Dims | null = null;
   private turn = 0;
-  private task: Any = null;
+  private task: Drawing | null = null;
   private found: Word[] = [];
   /** It has been looked at, and there is no word on it: a picture, a manuscript, a scan nobody has read yet. */
   wordless = false;
@@ -136,7 +135,7 @@ export class PageEl {
     this.el.remove();
     // Safari's and Chrome's canvases keep their memory until they are small.
     for (const c of Array.from(this.sheet.querySelectorAll('canvas'))) { c.width = 0; c.height = 0; }
-    void this.doc.pdf.getPage(this.page).then((p: Any) => p.cleanup?.(), () => undefined);
+    void this.doc.pdf.getPage(this.page).then((p) => p.cleanup?.(), () => undefined);
   }
 
   /**
@@ -153,13 +152,13 @@ export class PageEl {
   }
 
   private canvas(w: number, h: number): HTMLCanvasElement {
-    const c = this.el.ownerDocument.createElement('canvas');
+    const c = this.el.ownerDocument.win.createEl('canvas');
     c.width = Math.round(w); c.height = Math.round(h);
     return c;
   }
 
   /** Photographs a second time, with everything printed over them; only shown when the page is turned over. */
-  private async photos(p: Any, plain: Any, from: HTMLCanvasElement): Promise<HTMLCanvasElement[]> {
+  private async photos(p: PdfPage, plain: Viewport, from: HTMLCanvasElement): Promise<HTMLCanvasElement[]> {
     const ops = await p.getOperatorList();
     this.doc.spaces.add(ops.fnArray, ops.argsArray, this.doc.lib.OPS);
     const out: HTMLCanvasElement[] = [], all = pictures(ops.fnArray, ops.argsArray, this.doc.lib.OPS, plain.transform, plain.width, plain.height);
@@ -179,7 +178,7 @@ export class PageEl {
   }
 
   /** PDF.js lays the text out unseen, stretched to where the print is; that gives each word its place. */
-  private async measure(p: Any, drawn: HTMLCanvasElement, gone: () => boolean): Promise<void> {
+  private async measure(p: PdfPage, drawn: HTMLCanvasElement, gone: () => boolean): Promise<void> {
     const items = await this.doc.items(this.page);
     if (this.doc.scanned(this.page)) return this.scan(gone);
     const scale = this.dims!.scale, viewport = p.getViewport({ scale }), d = this.el.ownerDocument;
@@ -196,7 +195,7 @@ export class PageEl {
       const px = g.getImageData(0, 0, copy.width, copy.height).data;
       const { left, top } = own.getBoundingClientRect(), W = viewport.width, H = viewport.height / scale, r = d.createRange(), out: Word[] = [];
       items.forEach((t, item) => {
-        const node = (text.textDivs[item] as HTMLElement | undefined)?.firstChild;
+        const node = text.textDivs[item]?.firstChild;
         if (!node) return;
         const line: Word[] = [];
         let flat = true;
@@ -227,7 +226,7 @@ export class PageEl {
 
 /** The ink of a drawn page. */
 export function look(from: HTMLCanvasElement): Ink {
-  const c = from.ownerDocument.createElement('canvas');
+  const c = from.ownerDocument.win.createEl('canvas');
   c.width = LOOK; c.height = ROWS * 6;
   const g = c.getContext('2d', { willReadFrequently: true })!;
   g.drawImage(from, 0, 0, c.width, c.height);

@@ -55,7 +55,7 @@ export class Foot {
   }
   clear(): void { this.turn++; for (const v of [...this.drawn.keys()]) this.away(v); }
   shows(note: TFile): boolean { return [...this.drawn.values()].some((d) => d.note === note); }
-  private away(v: MarkdownView): void { const d = this.drawn.get(v); d?.sizes?.disconnect(); d?.el.remove(); this.drawn.delete(v); }
+  private away(v: MarkdownView): void { const d = this.drawn.get(v); d?.sizes?.disconnect(); d?.el.remove(); this.drawn.delete(v); v.contentEl.removeClass('pdfr-footed'); }
 
   /** Notes that link to this one, or name it by an alias, which Obsidian counts as a link that leads nowhere. */
   private linking(note: TFile, also: string[]): TFile[] {
@@ -106,7 +106,7 @@ export class Foot {
     const colors = this.host.prefs().colors, old = this.drawn.get(v), kept = old?.note === note ? old : null, hex = (f: Found): string => ruleOf(colors, f);
     const says = JSON.stringify(books.map((b) => [b.source.path, b.title, b.passages.map((p) => [p.key, p.note.path, p.found.links.length ? 0 : [p.found.from, p.found.to], hex(p.found), p.found.label, p.found.quote, p.found.quoted, p.found.picture, p.words.map((w) => [w.note.path, w.from, w.to, w.text])])]));
     if (kept?.says === says) { if (kept.el.nextElementSibling !== box) box.parentElement!.insertBefore(kept.el, box); this.fit(kept); return; }
-    const el = box.ownerDocument.createElement('div'), now: Drawn = { el, says, note, open: kept?.open ?? new Set() };
+    const el = box.ownerDocument.win.createDiv(), now: Drawn = { el, says, note, open: kept?.open ?? new Set() };
     el.addClass('pdfr-passages');
     // A click here is not a click into the text.
     el.addEventListener('mousedown', (e) => e.stopPropagation());
@@ -119,6 +119,7 @@ export class Foot {
     if (old) { old.sizes?.disconnect(); old.el.remove(); }
     box.parentElement!.insertBefore(el, box);
     this.drawn.set(v, now);
+    v.contentEl.addClass('pdfr-footed');
     this.fit(now);
     // Whether a passage is cut off depends on the width, and is not known in a tab you do not see.
     if (typeof ResizeObserver !== 'undefined') { now.sizes = new ResizeObserver(() => this.fit(now)); now.sizes.observe(el); }
@@ -146,7 +147,7 @@ export class Foot {
     }
   }
   private more(d: Drawn, row: HTMLElement, says: HTMLElement, key: string): void {
-    const b = row.ownerDocument.createElement('button'), name = (): void => { b.setText(d.open.has(key) ? 'less' : 'more'); };
+    const b = row.ownerDocument.win.createEl('button'), name = (): void => { b.setText(d.open.has(key) ? 'less' : 'more'); };
     b.addClass('pdfr-more'); name();
     b.addEventListener('click', () => { if (!d.open.delete(key)) d.open.add(key); row.toggleClass('is-open', d.open.has(key)); name(); });
     says.parentElement!.insertBefore(b, says.nextElementSibling);

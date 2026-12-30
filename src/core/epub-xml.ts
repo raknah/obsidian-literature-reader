@@ -63,7 +63,7 @@ export function parseXml(text: string): El {
   return root;
 }
 
-export function* all(e: El, tag?: string): Generator<El> { for (const k of e.kids) if (typeof k !== 'string') { if (!tag || k.tag === tag) yield k; yield* all(k, tag); } }
+export function* all(e: El, tag?: string): Generator<El, undefined> { for (const k of e.kids) if (typeof k !== 'string') { if (!tag || k.tag === tag) yield k; yield* all(k, tag); } }
 export const first = (e: El, tag: string): El | null => all(e, tag).next().value ?? null;
 export const textOf = (e: El | null): string => (e ? e.kids.map((k) => (typeof k === 'string' ? k : textOf(k))).join('') : '');
 export const oneLine = (e: El | null): string => textOf(e).replace(/\s+/g, ' ').trim();

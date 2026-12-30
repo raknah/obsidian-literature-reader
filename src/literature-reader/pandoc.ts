@@ -7,10 +7,11 @@ import { Platform, requestUrl } from 'obsidian';
 import { at, type Article } from '../core/article.ts';
 import { listed, parentOf, titleOf, type Style } from '../core/csl.ts';
 import type { Csl } from '../core/reference.ts';
+import { files, paths, programs, system } from '../shared/node.ts';
 
 interface Page { loadFile(path: string): Promise<void>; destroy(): void; webContents: { printToPDF(o: object): Promise<Uint8Array> } }
 interface Electron { remote: { BrowserWindow: new (o: object) => Page } }
-declare const require: { (n: 'fs'): typeof import('fs'); (n: 'os'): typeof import('os'); (n: 'path'): typeof import('path'); (n: 'child_process'): typeof import('child_process'); (n: 'electron'): Electron };
+declare const require: (n: 'electron') => Electron;
 
 export interface Pandoc { run(args: string[], input?: string): Promise<string> }
 export type Kind = 'docx' | 'pdf';
@@ -22,7 +23,7 @@ export const CHICAGO: Style = { id: '', title: 'Chicago Manual of Style (author-
 const READS = 'markdown-yaml_metadata_block-pandoc_title_block-raw_tex-fancy_lists-example_lists-subscript-superscript-definition_lists-line_blocks-simple_tables-multiline_tables-blank_before_header-blank_before_blockquote+lists_without_preceding_blankline';
 
 const run = (file: string, args: string[], input = ''): Promise<string> => new Promise((done, fail) => {
-  const p = require('child_process').spawn(file, args, { stdio: ['pipe', 'pipe', 'pipe'], timeout: PATIENCE, env: { PATH: '/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin', HOME: require('os').homedir(), LANG: 'en_US.UTF-8' } });
+  const p = programs().spawn(file, args, { stdio: ['pipe', 'pipe', 'pipe'], timeout: PATIENCE, env: { PATH: '/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin', HOME: system().homedir(), LANG: 'en_US.UTF-8' } });
   let out = '', said = '';
   p.stdout.setEncoding('utf8').on('data', (d: string) => { out += d; }); p.stderr.setEncoding('utf8').on('data', (d: string) => { said += d; });
   p.on('error', fail);
@@ -34,13 +35,13 @@ const run = (file: string, args: string[], input = ''): Promise<string> => new P
 export async function pandoc(): Promise<Pandoc | null> {
   if (Platform.isMobile) return null;
   for (const file of ['/opt/homebrew/bin/pandoc', '/usr/local/bin/pandoc', '/opt/local/bin/pandoc', '/usr/bin/pandoc']) {
-    try { if (require('fs').existsSync(file)) { await run(file, ['--version']); return { run: (args, input) => run(file, args, input) }; } } catch (e) { console.error('Literature Reader', e); }
+    try { if (files().existsSync(file)) { await run(file, ['--version']); return { run: (args, input) => run(file, args, input) }; } } catch (e) { console.error('Literature Reader', e); }
   }
   return null;
 }
 /** Where styles may lie: in the vault first, where new ones go; then Pandoc's own folders and Zotero's. */
 export function stylePlaces(vault: string): string[] {
-  const { join } = require('path'), home = require('os').homedir();
+  const { join } = paths(), home = system().homedir();
   return [join(vault, '.pandoc'), join(home, '.local/share/pandoc/csl'), join(home, '.pandoc/csl'), join(home, 'Zotero/styles')];
 }
 
@@ -67,15 +68,15 @@ async function print(html: string, pdf: string): Promise<void> {
   try {
     const inches = { top: 1, bottom: 1, left: 1, right: 1 }, made = w.loadFile(html).then(() => w.webContents.printToPDF({ pageSize: 'A4', margins: inches, displayHeaderFooter: true, headerTemplate: '<span></span>', footerTemplate: NUMBER, generateDocumentOutline: true, generateTaggedPDF: true }));
     const data = await Promise.race([made, new Promise<never>((_, no) => { late = window.setTimeout(() => no(new Error('The page took too long to print')), PATIENCE); })]);
-    require('fs').writeFileSync(pdf, new Uint8Array(data));
+    files().writeFileSync(pdf, new Uint8Array(data));
   } finally { window.clearTimeout(late); w.destroy(); }
 }
 /** A picture as PNG, twice as fine as it is shown. */
 async function draw(path: string): Promise<ArrayBuffer> {
-  const url = URL.createObjectURL(new Blob([new Uint8Array(require('fs').readFileSync(path))], path.endsWith('.svg') ? { type: 'image/svg+xml' } : {}));
+  const url = URL.createObjectURL(new Blob([new Uint8Array(files().readFileSync(path))], path.endsWith('.svg') ? { type: 'image/svg+xml' } : {}));
   try {
     const i = new Image(); i.src = url; await i.decode();
-    const c = activeDocument.createElement('canvas'), wide = i.naturalWidth || 800, by = Math.min(2, 4000 / wide);
+    const c = activeWindow.createEl('canvas'), wide = i.naturalWidth || 800, by = Math.min(2, 4000 / wide);
     c.width = wide * by; c.height = (i.naturalHeight || 600) * by;
     c.getContext('2d')!.drawImage(i, 0, 0, c.width, c.height);
     const b = await new Promise<Blob | null>((done) => c.toBlob(done, 'image/png'));
@@ -100,7 +101,7 @@ export class Typesetter {
   // ---- styles
 
   private text(id: string): { path: string; xml: string } | null {
-    const fs = require('fs'), { join } = require('path');
+    const fs = files(), { join } = paths();
     for (const p of this.places) { const path = join(p, `${id}.csl`); try { if (fs.existsSync(path)) return { path, xml: fs.readFileSync(path, 'utf8') }; } catch (e) { console.error('Literature Reader', e); } }
     return null;
   }
@@ -111,7 +112,7 @@ export class Typesetter {
   }
   /** Those on this Mac that can be used, by their titles. */
   async styles(): Promise<Style[]> {
-    const fs = require('fs'), ids = new Set<string>();
+    const fs = files(), ids = new Set<string>();
     for (const p of this.places) try { for (const f of fs.readdirSync(p)) if (/^[\w.-]+\.csl$/i.test(f)) ids.add(f.slice(0, -4)); } catch { /* there is no such folder */ }
     const here = [...ids].flatMap((id) => { const title = this.fileOf(id) && titleOf(this.text(id)!.xml); return title ? [{ id, title }] : []; });
     return [...here, CHICAGO].sort((a, b) => a.title.localeCompare(b.title));
@@ -128,7 +129,7 @@ export class Typesetter {
       if (parent && !this.text(parent)) write.push([parent, await fetched(parent)]);
       if (!this.text(s.id)) write.push([s.id, own]);
     } catch (e) { throw new Error(`${s.title} could not be downloaded: ${(e as Error).message}`); }
-    const fs = require('fs'), { join } = require('path');
+    const fs = files(), { join } = paths();
     fs.mkdirSync(this.places[0], { recursive: true });
     for (const [id, xml] of write) fs.writeFileSync(join(this.places[0], `${id}.csl`), xml);
   }
@@ -137,9 +138,9 @@ export class Typesetter {
 
   /** What every call needs: the references in a file that is gone afterwards. */
   private async within<T>(refs: Csl[], style: string, breaks: boolean, job: (dir: string, args: string[]) => Promise<T>): Promise<T> {
-    const fs = require('fs'), { join } = require('path'), csl = style ? this.fileOf(style) : null;
+    const fs = files(), { join } = paths(), csl = style ? this.fileOf(style) : null;
     if (style && !csl) throw new Error('This style is not on this Mac');
-    const dir = fs.mkdtempSync(join(require('os').tmpdir(), 'pdfr-'));
+    const dir = fs.mkdtempSync(join(system().tmpdir(), 'pdfr-'));
     try {
       fs.writeFileSync(join(dir, 'refs.json'), JSON.stringify(refs));
       return await job(dir, ['-f', READS + (breaks ? '+hard_line_breaks' : ''), '--citeproc', '--bibliography', join(dir, 'refs.json'), ...(csl ? ['--csl', csl] : [])]);
@@ -157,7 +158,7 @@ export class Typesetter {
   /** Made beside the place you chose first, so that nothing half done lies there. */
   write(a: Article, refs: Csl[], style: string, breaks: boolean, kind: Kind, to: string): Promise<void> {
     return this.within(refs, style, breaks, async (dir, args) => {
-      const fs = require('fs'), { join } = require('path'), file = (n: string): string => join(dir, n), out = file(`out.${kind}`);
+      const fs = files(), { join } = paths(), file = (n: string): string => join(dir, n), out = file(`out.${kind}`);
       let text = a.text, n = 0;
       if (kind === 'docx') for (const path of new Set([...text.matchAll(/\]\(<([^>\n]+\.(?:svg|webp|avif))>\)/gi)].map((m) => m[1]))) {
         // Word shows neither, or only in new versions. One that cannot be drawn goes in as it is.

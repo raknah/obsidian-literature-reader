@@ -75,7 +75,7 @@ export class Spine {
 
   private point(e: MouseEvent): void {
     const { y, page, down } = this.under(e), s = this.section(page + (down ?? 0));
-    const tip = this.v.contentEl.querySelector('.pdfr-tip') as HTMLElement | null ?? this.v.contentEl.createDiv({ cls: 'pdfr-tip' });
+    const tip = this.v.contentEl.querySelector<HTMLElement>('.pdfr-tip') ?? this.v.contentEl.createDiv({ cls: 'pdfr-tip' });
     tip.empty();
     tip.createSpan({ text: s?.title ?? 'Page' });
     tip.createEl('b', { text: this.v.labelAt(page, down).text });

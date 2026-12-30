@@ -7,7 +7,7 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
 
 /** A property as one line of text: the first of a list; empty for what is no text. */
 function text(v: unknown): string {
-  const one = Array.isArray(v) ? v[0] : v;
+  const one: unknown = Array.isArray(v) ? v[0] : v;
   return typeof one === 'string' || typeof one === 'number' ? String(one).replace(/\s+/g, ' ').trim() : '';
 }
 

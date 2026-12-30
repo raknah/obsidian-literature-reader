@@ -9,7 +9,7 @@ export function parentOf(xml: string): string | null {
   return (link && /href="[^"]*\/styles\/([\w.-]+)"/.exec(link)?.[1]) ?? null;
 }
 /** The list of the collection, as it comes. An id becomes part of an address and of a file name: nothing else may stand in it. */
-export const listed = (all: unknown): Style[] => (Array.isArray(all) ? all : []).filter((x): x is { name: string; title: string } => typeof x?.name === 'string' && /^[a-z\d][\w.-]*$/i.test(x.name) && typeof x.title === 'string' && !!x.title.trim()).map((x) => ({ id: x.name, title: x.title.trim() }));
+export const listed = (all: unknown): Style[] => (Array.isArray(all) ? all as unknown[] : []).filter((x): x is { name: string; title: string } => { const s = x as { name?: unknown; title?: unknown } | null; return typeof s?.name === 'string' && /^[a-z\d][\w.-]*$/i.test(s.name) && typeof s.title === 'string' && !!s.title.trim(); }).map((x) => ({ id: x.name, title: x.title.trim() }));
 
 export const fold = (s: string): string => s.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
 /** Every word you typed begins a word of the title or of the id. The whole title first, then what begins with it, then the shorter. */

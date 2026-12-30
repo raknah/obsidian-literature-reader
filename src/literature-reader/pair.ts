@@ -4,7 +4,8 @@ import { claims, noteOf, type NoteRef } from '../core/pdf-pair.ts';
 import { SOURCE } from '../core/pdf-link.ts';
 import { VIEWS } from './view.ts';
 
-type Any = any;
+/** What stands around a tab; not documented. */
+interface Around { parent?: { children?: unknown[] }; setDimension?(n: number): void }
 
 /** The PDF is a little wider than the note. */
 const WIDE = 58;
@@ -92,7 +93,7 @@ export class Pairs {
 
   /** A new pane beside another, the PDF the wider of the two. */
   split(from: WorkspaceLeaf, before: boolean, pdf: boolean): WorkspaceLeaf {
-    const leaf = this.app.workspace.createLeafBySplit(from, 'vertical', before), a = (pdf ? leaf : from).parent as Any, b = (pdf ? from : leaf).parent as Any;
+    const leaf = this.app.workspace.createLeafBySplit(from, 'vertical', before), a = (pdf ? leaf : from).parent as unknown as Around | undefined, b = (pdf ? from : leaf).parent as unknown as Around | undefined;
     if (a?.parent?.children?.length === 2 && a.setDimension && b?.setDimension) { a.setDimension(WIDE); b.setDimension(100 - WIDE); }
     return leaf;
   }

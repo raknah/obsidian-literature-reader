@@ -48,7 +48,7 @@ export class ReferenceForm extends Modal {
     foot.createEl('button', { text: 'Cancel' }).addEventListener('click', () => this.close());
     foot.createEl('button', { cls: 'mod-cta', text: 'Save' }).addEventListener('click', () => void this.done(type));
     // Obsidian puts the cursor into the first field once this is done, and that is the kind.
-    if (!this.said.title) window.setTimeout(() => (el.querySelector('input') as HTMLInputElement | null)?.focus());
+    if (!this.said.title) window.setTimeout(() => el.querySelector('input')?.focus());
   }
   private why!: HTMLElement;
   private wrong(f: Field, text: string): void { const i = this.contentEl.querySelectorAll('input'); for (const x of Array.from(i)) if (x.dataset.field === f) { x.addClass('is-wrong'); x.focus(); } this.why.setText(text); }
