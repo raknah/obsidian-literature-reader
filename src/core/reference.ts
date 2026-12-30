@@ -170,6 +170,14 @@ export function sizeOf(data: ArrayBuffer): { w: number; h: number } | null {
 /** Of the shape of a book's front. What does not say its size is let through. */
 export function coverLike(data: ArrayBuffer): boolean { const s = sizeOf(data); return !!isCover(data) && (!s || (s.h >= 250 && s.h > s.w * 1.1 && s.h < s.w * 2.2)); }
 
+/** Running text, as on a back cover or in a preface: 40 words or more in lines of eight or more (DEFAULT). */
+export function runningText(page: string): boolean { return page.split('\n').map((l) => l.trim().split(/\s+/).length).filter((n) => n >= 8).reduce((a, b) => a + b, 0) >= 40; }
+/** The page that stands for a book whose first page does not look like a cover: the first, unless it is running text and one of the two after it is not. */
+export function coverPage(pages: string[]): number {
+  const i = runningText(pages[0] ?? '') ? pages.slice(1, 3).findIndex((p) => p.trim() && !runningText(p)) : -1;
+  return i < 0 ? 1 : i + 2;
+}
+
 // ---- the note
 
 const SMALL = new Set('a an the and or but on in at to for with of from by as into like near over past since upon about above across after against along among around before behind below beneath beside between beyond concerning considering despite down during except following inside minus onto opposite out outside per plus regarding round save through toward towards under underneath unlike until up versus via within without'.split(' '));

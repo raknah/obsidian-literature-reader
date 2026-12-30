@@ -131,6 +131,16 @@ export class Library {
     if (!await this.there(path)) await this.app.vault.createBinary(path, data);
     return path;
   }
+  /** A picture you chose: a new file, which the note names from now on. The one it had stays. */
+  async setCover(note: TFile, data: ArrayBuffer): Promise<void> {
+    const kind = isCover(data);
+    if (!kind) throw new Error('This is not a picture that can be a cover (JPEG, PNG or WebP).');
+    const title = String(this.app.metadataCache.getFileCache(note)?.frontmatter?.title ?? note.basename);
+    await this.folderFor(this.covers);
+    const path = await this.free(join(this.covers, clean(title)), `.${kind}`);
+    await this.app.vault.createBinary(path, data);
+    await this.app.fileManager.processFrontMatter(note, (p: Record<string, unknown>) => { p.cover = path; });
+  }
   /** Whether a note shows a cover: one that is not in the vault, an empty file, a strip or a stamp is none. An address on the web is left alone. */
   async hasCover(note: TFile): Promise<boolean> {
     const c = this.app.metadataCache, says = String(c.getFileCache(note)?.frontmatter?.cover ?? '').replace(/^!?\[\[|\]\]$/g, '').split('|')[0].trim(), f = says && c.getFirstLinkpathDest(says, note.path);

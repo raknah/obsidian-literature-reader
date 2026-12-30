@@ -92,7 +92,7 @@ Press the button with the book and the plus. Choose a PDF or an EPUB, or type a 
 
 ![An EPUB is dropped on the window. Its note opens with title, author, year and cover beside the book, and a sentence marked in the book appears in the note with its page](images/book.gif)
 
-- **A book**: an EPUB brings its own title, author and cover, so there is usually nothing to fill in. If the book does not say which picture is its cover, a picture that fills its first page is taken. The note of a book has the title as its name and is cited like a paper.
+- **A book**: an EPUB brings its own title, author and cover, so there is usually nothing to fill in. If the book does not say which picture is its cover, a picture that fills its first page is taken. If a cover is wrong, right-click the right page of a PDF and choose *Use page N as the cover*, or right-click the cover above the note and paste a picture. The note of a book has the title as its name and is cited like a paper.
 - **A book you have a note for**: add its file, and that note gets it. What you wrote stays.
 - **The file at once**: type the DOI, press *Add its file too* and choose it, or drop it on the window. It gets the name of the reference.
 - **The file later**: open the literature note and press *Add PDF or EPUB* under its title. If the first pages do not name the title, you are told.

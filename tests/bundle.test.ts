@@ -23,7 +23,7 @@ test('Literature Reader: onload registers its view, commands, one ribbon icon an
     async loadData() { return null; }
     async saveData() { calls.push('saveData'); }
     register(f: () => void) { undo.push(f); }
-    registerEvent() {} registerDomEvent() {} registerEditorExtension() {} registerEditorSuggest() {} registerMarkdownPostProcessor() {}
+    registerEvent() {} registerObsidianProtocolHandler() {} registerDomEvent() {} registerEditorExtension() {} registerEditorSuggest() {} registerMarkdownPostProcessor() {}
     registerView(t: string) { calls.push(`view:${t}`); }
     addCommand(c: { id: string }) { calls.push(`command:${c.id}`); }
     addRibbonIcon(i: string) { calls.push(`ribbon:${i}`); }
@@ -43,5 +43,5 @@ test('Literature Reader: onload registers its view, commands, one ribbon icon an
   for (const f of undo) f();
   assert.deepEqual(calls, ['gives-up:pdf', 'opens:pdf:pdf']); // switched off: PDFs go back to Obsidian's own viewer
   const manifest = JSON.parse(readFileSync(join(READER, 'manifest.json'), 'utf-8'));
-  assert.deepEqual([manifest.id, manifest.name, manifest.version, manifest.minAppVersion, manifest.isDesktopOnly], ['literature-reader', 'Literature Reader', '0.5.3', '1.16.0', false]);
+  assert.deepEqual([manifest.id, manifest.name, manifest.version, manifest.minAppVersion, manifest.isDesktopOnly], ['literature-reader', 'Literature Reader', '0.6.0', '1.16.0', false]);
 });

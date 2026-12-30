@@ -3,7 +3,7 @@
  * page numbers, and marks that are not in a note yet; the highlights are read from your notes.
  */
 import type { Extension } from '@codemirror/state';
-import { debounce, getLinkpath, normalizePath, Notice, Platform, Plugin, type MarkdownView, type TAbstractFile, type TFile, type WorkspaceLeaf } from 'obsidian';
+import { debounce, getLinkpath, normalizePath, Notice, Platform, Plugin, type Command, type MarkdownView, type TAbstractFile, type TFile, type WorkspaceLeaf } from 'obsidian';
 import { addConcept, paragraphs, recolour, removeCallout, removeConcept, requote, type Capture, type Found } from '../core/pdf-callout.ts';
 import { colourCss, colourOf, inUse, keptCss } from '../core/pdf-colors.ts';
 import { SharedFile } from '../core/settings-merge.ts';
@@ -79,7 +79,16 @@ const OLD = 'pdf-reader';
 interface Said { at: TFile; text: string; made?: string }
 type Done = { note: TFile; found: Found; text: string; said?: Said } | { undo(): Promise<void> };
 
+/** Icons of the commands: without one a phone draws a question mark in its bars. */
+const ICONS: Readonly<Record<string, string>> = {
+  'add-pdf': 'file-plus', 'add-pdf-here': 'file-plus', search: 'search', back: 'undo-2', contents: 'list-tree', recognise: 'scan-text', panel: 'highlighter', larger: 'zoom-in', smaller: 'zoom-out',
+  options: 'settings-2', 'find-reference': 'text-search', add: 'book-plus', 'edit-reference': 'pencil', 'new-concept-note': 'file-plus-2', 'chapter-note': 'file-text', 'new-idea-note': 'lightbulb',
+  'copy-comments': 'copy', 'insert-highlight': 'quote', 'make-this-note': 'file-plus-2', 'complete-notes': 'list-checks', bibliography: 'library', 'export-article': 'share',
+};
+
 export default class LiteratureReaderPlugin extends Plugin {
+  addCommand(c: Command): Command { return super.addCommand({ icon: ICONS[c.id] ?? 'book-open', ...c }); }
+
   data: Saved = {};
   writer!: NoteWriter;
   marks!: Marks;
@@ -648,6 +657,13 @@ export default class LiteratureReaderPlugin extends Plugin {
 
   /** Cmd+Z on the page: the last thing you did goes, after it the one before. What you have worked on since is your. */
   canUndo(v: ReaderView): boolean { return !!v.file && !!this.made.get(v.file)?.length; }
+  coverable(v: ReaderView): boolean { return !!this.pairs.noteOf(v.file!); }
+  cover(v: ReaderView, page: number): void {
+    const note = this.pairs.noteOf(v.file!), doc = v.doc;
+    if (!note || !doc) return;
+    doc.picture(page, { x: 0, y: 0, w: 1, h: 1 }).then(async (data) => { await this.library.setCover(note, data); new Notice(`Page ${page} is now the cover.`); })
+      .catch((e: unknown) => { console.error('Literature Reader', e); new Notice(`The cover could not be set: ${(e as Error).message}`, 10000); });
+  }
   undoMark(v: ReaderView): void {
     const pdf = v.file;
     if (!pdf) return;

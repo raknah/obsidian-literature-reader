@@ -1,6 +1,6 @@
 /** The top of a literature note, drawn above its properties: what the work is, how far you have read it, and the way back in. Nothing of it is in the note. */
 import { Decoration, ViewPlugin, type DecorationSet, type EditorView, type ViewUpdate } from '@codemirror/view';
-import { getLinkpath, Platform, type App, type MarkdownPostProcessorContext, type MarkdownView, type TFile } from 'obsidian';
+import { getLinkpath, Menu, Notice, Platform, type App, type MarkdownPostProcessorContext, type MarkdownView, type TFile } from 'obsidian';
 import { FILE, headingLists, LOOK } from '../core/heading-lists.ts';
 import type { Found } from '../core/pdf-callout.ts';
 import { colourOf } from '../core/pdf-colors.ts';
@@ -92,7 +92,7 @@ export class Heads {
     if (work.where) words.createDiv({ cls: 'pdfr-in', text: work.where });
     const cover = work.cover ? this.app.metadataCache.getFirstLinkpathDest(work.cover, note.path) : null;
     v.contentEl.toggleClass('pdfr-covered', !!cover);
-    if (cover) top.createEl('img', { attr: { src: this.app.vault.getResourcePath(cover), alt: '' } });
+    if (cover) top.createEl('img', { attr: { src: this.app.vault.getResourcePath(cover), alt: '' } }).addEventListener('contextmenu', (e) => this.coverMenu(e, note));
 
     const quiet = (row: HTMLElement): void => {
       if (!work.abstract) return;
@@ -130,6 +130,21 @@ export class Heads {
     this.fold(v, note);
     // What stands above the text has another height now.
     (v.editor as unknown as { cm?: EditorView }).cm?.requestMeasure?.();
+  }
+
+  private coverMenu(e: MouseEvent, note: TFile): void {
+    e.preventDefault();
+    new Menu().addItem((i) => i.setTitle('Paste picture as cover').setIcon('clipboard-paste').onClick(() => void this.paste(note))).showAtMouseEvent(e);
+  }
+  /** The picture you have copied, from a web page or anywhere, becomes the cover. */
+  private async paste(note: TFile): Promise<void> {
+    try {
+      for (const item of await activeWindow.navigator.clipboard.read()) {
+        const type = item.types.find((t) => t.startsWith('image/'));
+        if (type) { await this.host.library.setCover(note, await (await item.getType(type)).arrayBuffer()); return; }
+      }
+      new Notice('There is no picture on the clipboard. Copy one first.');
+    } catch (e) { console.error('Literature Reader', e); new Notice(`The cover could not be pasted: ${(e as Error).message}`, 10000); }
   }
 
   /** The properties say the same again, at length. They are folded once, as a click on their heading does; after that it is your. */

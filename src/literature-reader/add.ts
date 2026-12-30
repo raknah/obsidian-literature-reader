@@ -7,7 +7,7 @@ import { fits, identifiers, rank, searchWords, titleOf } from '../core/pdf-ident
 import { isEpub, SOURCE } from '../core/pdf-link.ts';
 import { mentions, notesFor, noteWith, withPdf } from '../core/pdf-pair.ts';
 import { isPhoto } from '../core/pdf-ink.ts';
-import { change, cslOf, fromEpub, keyed, oneBook, sameBook, typed, yearOf, type Csl } from '../core/reference.ts';
+import { change, coverPage, cslOf, fromEpub, keyed, oneBook, sameBook, typed, yearOf, type Csl } from '../core/reference.ts';
 import { nearest, words } from '../core/article.ts';
 import { DocError, type Source } from './engine.ts';
 import { Book, openSource } from './epub-engine.ts';
@@ -132,7 +132,14 @@ export class Adding {
   /** The cover of a book; of anything else there is none. A cover that does not come must not cost you the note. */
   private async cover(w: Work, pdf?: TFile, ask = true): Promise<string | null> {
     if (w.csl?.type !== 'book') return null;
-    return this.lib.cover(w, pdf && (() => this.withDoc(pdf, async (d) => (d.cover ? { data: new ArrayBuffer(0), ...await d.cover(), cover: true } : { data: await d.picture(1, { x: 0, y: 0, w: 1, h: 1 }), cover: await d.look!(1, isPhoto) }))), ask).catch((e) => { console.error('Literature Reader', e); return null; });
+    return this.lib.cover(w, pdf && (() => this.withDoc(pdf, async (d) => this.front(d, pdf))), ask).catch((e) => { console.error('Literature Reader', e); return null; });
+  }
+  /** What a file gives for a cover: an EPUB its own; a PDF its first page, or the title page after a first page of running text. */
+  private async front(d: Source, pdf: TFile): Promise<{ data: ArrayBuffer; cover: boolean; ext?: string }> {
+    if (d.cover) return { data: new ArrayBuffer(0), ...await d.cover(), cover: true };
+    let n = 1, cover = await d.look!(1, isPhoto);
+    if (!cover) { n = coverPage((await this.factsOf(pdf)).pages); if (n > 1) cover = await d.look!(n, isPhoto); }
+    return { data: await d.picture(n, { x: 0, y: 0, w: 1, h: 1 }), cover };
   }
   /** The form for a note that is there. */
   edit(note: TFile): void {

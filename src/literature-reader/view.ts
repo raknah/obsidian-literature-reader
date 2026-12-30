@@ -1,5 +1,5 @@
 /** The reader: pages below each other, cut and sized for reading. It draws only what you are near. */
-import { FileView, Notice, Platform, Scope, type Menu, type TFile, type WorkspaceLeaf } from 'obsidian';
+import { FileView, Menu, Notice, Platform, Scope, type TFile, type WorkspaceLeaf } from 'obsidian';
 import { letterHeight } from '../core/pdf-ink.ts';
 import { bodySize, column, facing, pageWidth, spread, textLeft } from '../core/pdf-layout.ts';
 import { pageOf, printed, type Printed } from '../core/pdf-pages.ts';
@@ -70,6 +70,9 @@ export interface Host {
   canUndo?(view: ReaderView): boolean;
   /** Size, font or paper changed for more than this one: the other open tabs follow. */
   relook?(view: ReaderView): void;
+  /** A page as the cover of the book; false while the PDF has no literature note. */
+  coverable?(view: ReaderView): boolean;
+  cover?(view: ReaderView, page: number): void;
   /** A click on a highlight. */
   edit(view: ReaderView, mark: string): void;
   /** Tesseract's text of a PDF, before anything is shown of it. */
@@ -193,6 +196,7 @@ export class ReaderView extends FileView {
     this.registerEvent(this.app.workspace.on('css-change', () => this.onResize()));
     // A press on the page puts the card away; scrolling does not, so that you can look at what you chose.
     this.registerDomEvent(this.contentEl, 'pointerdown', (e) => { if (!this.card.has(e.target)) this.card.close(); });
+    this.registerDomEvent(this.contentEl, 'contextmenu', (e) => this.pageMenu(e));
     if (!Platform.isMobile) this.reminder.adopt(this.addAction('command', 'Keyboard shortcuts', () => {})); // last: Obsidian puts it before the others
   }
 
@@ -292,6 +296,21 @@ export class ReaderView extends FileView {
   onPaneMenu(menu: Menu, source: string): void {
     super.onPaneMenu(menu, source);
     if (this.doc && !this.doc.deep) menu.addItem((i) => i.setSection('view').setTitle('Original look').setIcon('file').setChecked(!!this.state.original).onClick(() => this.setOriginal(!this.state.original)));
+    if (this.coverable()) this.coverItem(menu, this.current());
+  }
+
+  /** A right-click on a page. With something chosen, or on a phone, where a long press chooses text, it is left alone. */
+  private pageMenu(e: MouseEvent): void {
+    const page = Number((e.target as HTMLElement).closest?.<HTMLElement>('.pdfr-page')?.dataset.page);
+    if (!page || this.pick || Platform.isMobile || !this.coverable()) return;
+    e.preventDefault();
+    const menu = new Menu();
+    this.coverItem(menu, page);
+    menu.showAtMouseEvent(e);
+  }
+  private coverable(): boolean { return !!this.doc && !this.doc.deep && !!this.host.coverable?.(this); }
+  private coverItem(menu: Menu, page: number): void {
+    menu.addItem((i) => i.setSection('view').setTitle(`Use page ${page} as the cover`).setIcon('image').onClick(() => this.host.cover!(this, page)));
   }
 
   /** Something beside the page changes its width; you keep the place you read. */

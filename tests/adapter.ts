@@ -110,7 +110,7 @@ class Setting {
     f(b); return this;
   }
 }
-class Component { load() {} unload() {} register() {} registerEvent() {} registerInterval() {} registerEditorExtension() {} registerEditorSuggest() {} registerMarkdownPostProcessor() {} registerDomEvent(el: El, t: string, f: (e: any) => void) { el.addEventListener?.(t, f); } addChild(c: unknown) { return c; } removeChild() {} }
+class Component { load() {} unload() {} register() {} registerEvent() {} registerObsidianProtocolHandler() {} registerInterval() {} registerEditorExtension() {} registerEditorSuggest() {} registerMarkdownPostProcessor() {} registerDomEvent(el: El, t: string, f: (e: any) => void) { el.addEventListener?.(t, f); } addChild(c: unknown) { return c; } removeChild() {} }
 class Modal extends Component { setTitle() {} app: any; containerEl = page(); contentEl = page(); titleEl = page(); modalEl = page(); constructor(app: any) { super(); this.app = app; } shut = false; open() { (this as any).onOpen?.(); } close() { this.shut = true; (this as any).onClose?.(); } }
 class SuggestModal extends Modal { setPlaceholder() {} setInstructions() {} getSuggestions(_q: string): any { return []; } choose(q: string, i = 0): any { const x = this.getSuggestions(q)[i]; (this as any).onChooseSuggestion(x, {}); return x; } }
 class Plugin extends Component { app: any; manifest = { id: 'x', name: 'X' }; constructor(app: any) { super(); this.app = app; }
@@ -172,6 +172,7 @@ export function adapter<T = Record<string, any>>(file: string): T {
   const window: any = { ...doc.win, setTimeout, clearTimeout, setInterval: () => 0, clearInterval() {}, document: doc, matchMedia: () => ({ matches: true }), getSelection: () => null };
   runInNewContext(code, { module: mod, exports: mod.exports, require: need, console, process, Buffer, TextEncoder, TextDecoder, URL, URLSearchParams, Blob, Response, CompressionStream, DecompressionStream, structuredClone, setTimeout, clearTimeout, requestAnimationFrame: () => 0, ResizeObserver: class { observe() {} unobserve() {} disconnect() {} }, cancelAnimationFrame() {}, crypto, getComputedStyle: (e?: El) => (e?.isConnected ? { getPropertyValue: () => 'red', color: 'rgb(251, 70, 76)' } : { getPropertyValue: () => '', color: '' }), CSS: { escape: (s: string) => s },
     createSpan: (o?: any) => new El('span', o), createFragment: (f?: (e: El) => void) => { const e = new El('fragment'); f?.(e); return e; },
+    MutationObserver: class { observe() {} disconnect() {} },
     window, activeWindow: window, document: doc, activeDocument: doc, HTMLElement: El, HTMLInputElement: El, HTMLTextAreaElement: El, Node: El, Element: El, navigator: { platform: 'MacIntel' }, Map, Date, Math, JSON, Intl, performance });
   return mod.exports;
 }
