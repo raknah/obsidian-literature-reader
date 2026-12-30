@@ -81,8 +81,11 @@ export class Book implements Source {
     const to = pictures[0]?.attrs.src ?? pictures[0]?.attrs.href;
     return pictures.length === 1 && to && !oneLine(body) ? resolve(file, to)?.file ?? null : null;
   }
+  private facing: Promise<string | null> | null = null;
+  /** The file of the picture that is its cover. */
+  face(): Promise<string | null> { return this.facing ??= this.about.cover && this.zip.has(this.about.cover) ? Promise.resolve(this.about.cover) : this.front().catch(() => null); }
   async cover(): Promise<{ data: ArrayBuffer; ext: string } | null> {
-    const c = this.about.cover && this.zip.has(this.about.cover) ? this.about.cover : await this.front(), ext = c?.split('.').pop()!.toLowerCase() ?? '';
+    const c = await this.face(), ext = c?.split('.').pop()!.toLowerCase() ?? '';
     return c && this.zip.has(c) && TYPES[ext] ? { data: (await this.zip.bytes(c)).slice().buffer, ext: ext === 'jpeg' ? 'jpg' : ext } : null;
   }
 

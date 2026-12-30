@@ -153,10 +153,12 @@ export class SectionEl implements Sheet {
     const img = into.createEl('img', { attr: { alt: k.attrs.alt ?? '' } });
     if (k.attrs.class) img.className = k.attrs.class;
     if (k.attrs.style) this.style(img, k.attrs.style);
-    img.addEventListener('load', () => { if (onPaper(img)) img.classList.add('pdfr-drawn'); });
+    // A cover has a paper of its own, even in black and white: in the dark it would be a negative.
+    let cover = false;
+    img.addEventListener('load', () => { if (!cover && onPaper(img)) img.classList.add('pdfr-drawn'); });
     const show = (data: BlobPart, type: string): void => { if (this.gone) return; const url = URL.createObjectURL(new Blob([data], { type })); this.urls.push(url); img.src = url; };
     if (k.svg) { show(k.svg.includes('xmlns=') ? k.svg : k.svg.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"'), 'image/svg+xml'); return; }
-    if (k.attrs.src) this.from.asset(file, k.attrs.src).then((a) => { if (a?.type) show(a.data, a.type); }, () => undefined);
+    if (k.attrs.src) Promise.all([this.from.asset(file, k.attrs.src), this.from.face()]).then(([a, face]) => { cover = !!a && a.path === face; if (a?.type) show(a.data, a.type); }, () => undefined);
   }
 
   /** Where everything is, after its width or the way it is set (`set`) has changed. */

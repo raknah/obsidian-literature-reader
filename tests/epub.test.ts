@@ -12,7 +12,7 @@ import { fromEpub } from '../src/core/reference.ts';
 import { adapter } from './adapter.ts';
 import { epub, files, jpg, page, SECTIONS, zip } from './epub.ts';
 
-const { Book } = adapter<any>('src/literature-reader/epub-engine.ts'), { BookStyles } = adapter<any>('src/literature-reader/epub-section.ts');
+const { Book } = adapter<any>('src/literature-reader/epub-engine.ts'), { BookStyles, SectionEl } = adapter<any>('src/literature-reader/epub-section.ts');
 /** The engine's objects come from another realm. */
 const J = (v: any) => JSON.parse(JSON.stringify(v));
 const section = (body: string) => readSection(parseXml(page(body))), texts = (body: string): string[] => section(body).items.map((i) => i.str);
@@ -64,6 +64,20 @@ test('a book that does not name its cover: the picture that is all of its first 
   assert.equal((await of('<svg xmlns:xlink="http://www.w3.org/1999/xlink"><image xlink:href="../i/x1.jpg"/></svg>')).data.byteLength, 5007);
   assert.equal(await of('<p>The Lamp Keeper</p><img src="../i/x1.jpg"/>'), null); assert.equal(await of('<img src="../i/x1.jpg"/><img src="../i/x1.jpg"/>'), null);
   assert.equal(await of('<img src="../i/gone.jpg"/>'), null); assert.equal(await of('<img src="https://example.org/x.jpg"/>'), null);
+});
+test('a drawing on white takes the colour of the paper, the cover of the book never does', async () => {
+  const L = 'OPS/i/x1.jpg', first = page('<div><img src="../i/x1.jpg"/></div>'), files = { 'a.xhtml': first, ...SECTIONS }, more = { [L]: jpg(843, 1300, 7), 'OPS/i/fig.jpg': jpg(400, 300) };
+  // Black lines on white, as the page of a cover in black and white and as a figure are.
+  const white = new Uint8ClampedArray(120 * 120 * 4).fill(255); for (let i = 0; i < 120; i++) white.fill(0, i * 484, i * 484 + 3);
+  const drawn = async (o: any, src: string): Promise<boolean> => {
+    const cls: string[] = [], img: any = { naturalWidth: 400, naturalHeight: 300, dataset: {}, classList: { add: (c: string) => cls.push(c) }, ownerDocument: { createElement: () => ({ getContext: () => ({ fillRect() {}, drawImage() {}, getImageData: () => ({ data: white }) }) }) } };
+    const there = new Promise<void>((done) => { img.addEventListener = (_: string, f: () => void) => { img.seen = f; }; Object.defineProperty(img, 'src', { set() { img.seen(); done(); } }); });
+    SectionEl.prototype.picture.call({ from: await Book.open(epub(o)), urls: [], gone: false }, { tag: 'img', attrs: { src }, kids: [] }, { createEl: () => img }, 'OPS/text/a.xhtml');
+    await there; return cls.includes('pdfr-drawn');
+  };
+  assert.equal(await drawn({ cover: null, files, more }, '../i/fig.jpg'), true, 'a figure');
+  assert.equal(await drawn({ cover: null, files, more }, '../i/x1.jpg'), false, 'a cover the book does not name');
+  assert.equal(await drawn({ files, more }, '../c.jpg'), false, 'a cover the book names');
 });
 test('without printed pages the label is the chapter, never a number that is printed nowhere', async () => {
   const b = await Book.open(epub({ files: { 'one.xhtml': page('<h1>On Kings</h1><p>Text.</p>'), 'two.xhtml': page('<p>More.</p>') }, nav: '<li><a href="text/one.xhtml">On Kings</a></li>' }));

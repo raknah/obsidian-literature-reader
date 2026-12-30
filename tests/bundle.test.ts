@@ -43,5 +43,5 @@ test('Literature Reader: onload registers its view, commands, one ribbon icon an
   for (const f of undo) f();
   assert.deepEqual(calls, ['gives-up:pdf', 'opens:pdf:pdf']); // switched off: PDFs go back to Obsidian's own viewer
   const manifest = JSON.parse(readFileSync(join(READER, 'manifest.json'), 'utf-8'));
-  assert.deepEqual([manifest.id, manifest.name, manifest.version, manifest.minAppVersion, manifest.isDesktopOnly], ['literature-reader', 'Literature Reader', '0.5.1', '1.16.0', false]);
+  assert.deepEqual([manifest.id, manifest.name, manifest.version, manifest.minAppVersion, manifest.isDesktopOnly], ['literature-reader', 'Literature Reader', '0.5.2', '1.16.0', false]);
 });
