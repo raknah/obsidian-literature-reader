@@ -129,6 +129,10 @@ A scan is a PDF whose pages are photographs. When at least a fifth of the pages 
 
 You can add books and papers. *Start reading* opens a PDF in Obsidian's own viewer, and an EPUB in the reader. **Marking works on the computer only.** This has not yet been tried on a real phone.
 
+<img src="images/phone.webp" width="300" alt="A chapter of a book on an iPhone, with a sentence that was marked on the computer">
+
+The picture comes from an iPhone simulator, where the buttons at the top and bottom of Obsidian are redrawn after the real ones.
+
 ## Limits
 
 - **Turn PDF++ off** while this plugin is on. Highlights you made with PDF++ keep working.
