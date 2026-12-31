@@ -583,6 +583,7 @@ export default class LiteratureReaderPlugin extends Plugin {
     return chapter ? `${note.basename} › ${chapter}` : note.basename;
   }
   writing(v: ReaderView): TFile | null { return v.file ? this.writer.writing(this.pairs.noteOf(v.file), { el: v.containerEl, side: this.prefs().noteSide }) : null; }
+  own(v: ReaderView): TFile | null { return v.file && this.pairs.noteOf(v.file); }
   /** `L`: the passage as a link where you write, and no mark. `known`: that of a highlight. */
   refer(v: ReaderView, picked: Picked, known?: { link: PdfLink; label: string }): void {
     const pdf = v.file!, doc = v.doc!, labels = v.labels, numbered = v.numbered.catch(() => {}), own = this.pairs.noteOf(pdf), note = this.writing(v) ?? (own && this.writer.view(own)?.containerEl.isShown() ? own : null);

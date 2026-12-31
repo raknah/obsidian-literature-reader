@@ -17,6 +17,7 @@ import { LOOK, PageEl, look, type Dims, type Sheet } from './page.ts';
 import { inUse, type HlColor } from '../core/pdf-colors.ts';
 import { layered, runs, whichLines, type Part } from '../core/pdf-layers.ts';
 import { openPen, type Marking, type Named, type Pen, type PenOptions, type Picked, type Quoting } from './pen.ts';
+import { liveField } from './field.ts';
 import { corners, Selecting } from './select.ts';
 import { Search, type Hit } from './search.ts';
 import { Spine, type Mark } from './spine.ts';
@@ -52,6 +53,7 @@ export interface Host {
   /** The note you are writing beside it, if any but its own. */
   writing(view: ReaderView): TFile | null;
   /** The literature note, if there is one. */
+  own(view: ReaderView): TFile | null;
   /** Where your words go if no other note is open: its name, and the chapter. */
   home(view: ReaderView, picked: Picked): string | undefined;
   /** A passage as a reference in your sentence. */
@@ -623,7 +625,7 @@ export class ReaderView extends FileView {
     this.under = p;
     const writing = (): string | undefined => this.host.writing(this)?.basename, home = (): string | undefined => this.host.home(this, p);
     this.pen = openPen({
-      into: this.contentEl, at, scope: this.scope ?? undefined, picked: p, colors: inUse(this.host.prefs().colors), names: this.host.names(this), last: this.host.data.color, lines: p.kind === 'text' ? { quoted: whichLines(this.partsOf(p)) } : undefined,
+      into: this.contentEl, at, scope: this.scope ?? undefined, field: (into, does) => liveField(this.app, into, () => this.host.writing(this) ?? this.host.own(this) ?? this.file, does), picked: p, colors: inUse(this.host.prefs().colors), names: this.host.names(this), last: this.host.data.color, lines: p.kind === 'text' ? { quoted: whichLines(this.partsOf(p)) } : undefined,
       get note() { return writing(); }, get home() { return home(); }, onReference: () => this.host.refer(this, p), ...(p.kind === 'text' && p.parts[0]?.range ? { onSource: () => this.host.source(this, p), margin: this.margin(p) } : {}),
       word: edit ? undefined : this.host.word(this, p), onMark: (m) => this.host.capture(this, p, m), ...edit, onClose: () => { this.pen = null; this.pick = null; this.kept = null; this.selecting?.clear(); },
     });

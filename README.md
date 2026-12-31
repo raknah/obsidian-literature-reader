@@ -44,6 +44,8 @@ Once a chapter has a note, the concept notes under its heading come from it: the
 
 ## Keys
 
+Your words are written in Obsidian's own editor, in live preview as in a note, with your own commands and hotkeys. On a phone a plain field takes its place.
+
 | Key | What it does |
 | --- | --- |
 | `1` to `9` | Mark the selection with that highlight type |
@@ -51,7 +53,7 @@ Once a chapter has a note, the concept notes under its heading come from it: the
 | `Enter` | In those fields: add the mark |
 | `Cmd+Enter` | Add the mark, with a copy of the passage above your words |
 | `Shift+Enter` | New line in your words |
-| `[[` | In your words: a link. Selected words become its text |
+| `[[` | In your words: a link to a note |
 | `Cmd+B` `Cmd+I` `Cmd+K` | In your words: bold, italic, a web link |
 | `L` | Put only a link to the passage at your cursor |
 | `Q` | Correct which lines the author is quoting |
