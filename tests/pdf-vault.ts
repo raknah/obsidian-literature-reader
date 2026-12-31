@@ -51,7 +51,8 @@ export function vault(files: Record<string, string>) {
   };
   const front = (text: string): Record<string, any> | undefined => {
     const m = /^---\n([\s\S]*?)\n---/.exec(text); if (!m) return undefined;
-    return Object.fromEntries(m[1].split('\n').filter((l) => /^[\w()-]+:/.test(l)).map((l) => { const i = l.indexOf(':'), v = l.slice(i + 1).trim().replace(/^"|"$/g, ''); return [l.slice(0, i), /^\[[^[]/.test(v) ? v.slice(1, -1).split(', ') : v]; }));
+    const all = m[1].split('\n'), listed = (n: number): string[] => { const out: string[] = []; for (let k = n + 1; /^\s*- /.test(all[k] ?? ''); k++) out.push(all[k].replace(/^\s*- /, '').trim().replace(/^"|"$/g, '')); return out; };
+    return Object.fromEntries(all.flatMap((l, n) => { if (!/^[\w()-]+:/.test(l)) return []; const i = l.indexOf(':'), v = l.slice(i + 1).trim().replace(/^"|"$/g, ''), items = v ? [] : listed(n); return [[l.slice(0, i), items.length ? items : /^\[[^[]/.test(v) ? v.slice(1, -1).split(', ').map((x) => x.replace(/^"|"$/g, '')) : v]]; }));
   };
   const app: any = {
     views: {}, plugins: { plugins: {} }, all, leaves, made,
@@ -82,7 +83,7 @@ export function vault(files: Record<string, string>) {
       get resolvedLinks() { return Object.fromEntries([...all.values()].map((e) => [e.file.path, Object.fromEntries([...e.text.matchAll(/\[\[([^\]]+)\]\]/g)].map((m) => dest(m[1])).filter(Boolean).map((f) => [f!.path, 1]))])); },
       getFileCache: (f: TFile) => {
         const text = entry(f).text, end = /^---\n[\s\S]*?\n---/.exec(text)?.[0].length ?? 0, frontmatter = front(text), links = (t: string) => [...t.matchAll(/(?<!!)\[\[([^\]]+)\]\]/g)].map((m) => ({ link: m[1].split('|')[0] }));
-        return { frontmatter, links: links(text.slice(end)), frontmatterLinks: Object.entries(frontmatter ?? {}).flatMap(([k, v]) => [v].flat().flatMap((x: any, i: number) => links(String(x)).map((l) => ({ ...l, key: Array.isArray(v) ? `${k}.${i}` : k })))) };
+        return { frontmatter, headings: [...text.matchAll(/^(#{1,6}) (.*)$/gm)].map((m) => ({ level: m[1].length, heading: m[2] })), links: links(text.slice(end)), frontmatterLinks: Object.entries(frontmatter ?? {}).flatMap(([k, v]) => [v].flat().flatMap((x: any, i: number) => links(String(x)).map((l) => ({ ...l, key: Array.isArray(v) ? `${k}.${i}` : k })))) };
       },
     },
     workspace: {

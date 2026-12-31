@@ -16,6 +16,7 @@ import { addToIndex, chapterAt, chapterFor, chapterHead, chapterLinked, chapters
 import { ConceptWindow } from './concept.ts';
 import { kindOf } from '../core/note-complete.ts';
 import { DEFAULT_KINDS, fileName, MOST_KINDS, sameName, type Kind } from '../core/note-make.ts';
+import { chapterAround } from '../core/pdf-chapters.ts';
 import { chapterOver } from '../core/pdf-move.ts';
 import { asksFor, leadsTo, linkAt, pointTo } from '../core/note-link.ts';
 import { openRow } from './row.ts';
@@ -27,6 +28,7 @@ import { CiteSuggest } from './cite.ts';
 import { fingerprint, missing, type Doc, type Source as Opened } from './engine.ts';
 import { Exporting, type Exported } from './export.ts';
 import { show } from './fly.ts';
+import { Chapters } from './chapters.ts';
 import { Comments } from './comments.ts';
 import { Foot } from './foot.ts';
 import { keptLook, keptRendered } from './kept.ts';
@@ -83,7 +85,7 @@ type Done = { note: TFile; found: Found; text: string; said?: Said } | { undo():
 const ICONS: Readonly<Record<string, string>> = {
   'add-pdf': 'file-plus', 'add-pdf-here': 'file-plus', search: 'search', back: 'undo-2', contents: 'list-tree', recognise: 'scan-text', panel: 'highlighter', larger: 'zoom-in', smaller: 'zoom-out',
   options: 'settings-2', 'find-reference': 'text-search', add: 'book-plus', 'edit-reference': 'pencil', 'new-concept-note': 'file-plus-2', 'chapter-note': 'file-text', 'new-idea-note': 'lightbulb',
-  'copy-comments': 'copy', 'insert-highlight': 'quote', 'make-this-note': 'file-plus-2', 'complete-notes': 'list-checks', bibliography: 'library', 'export-article': 'share',
+  'copy-comments': 'copy', 'insert-highlight': 'quote', 'make-this-note': 'file-plus-2', 'complete-notes': 'list-checks', 'link-chapters': 'link', bibliography: 'library', 'export-article': 'share',
 };
 
 export default class LiteratureReaderPlugin extends Plugin {
@@ -99,6 +101,7 @@ export default class LiteratureReaderPlugin extends Plugin {
   heads!: Heads;
   foot!: Foot;
   comments!: Comments;
+  chapters!: Chapters;
   peek!: Peek;
   scans!: Scans;
   /** Not on a phone. */
@@ -130,6 +133,7 @@ export default class LiteratureReaderPlugin extends Plugin {
     await this.file.save(this.data);
     if (change.glow !== undefined) this.paint();
     if (change.bottom !== undefined) this.bottom();
+    if (change.pageOnTop !== undefined) this.above();
     if (change.colors) { this.paint(); for (const v of this.readers()) v.marked = this.refresh(v); }
     if (change.colors || change.head !== undefined || change.passages !== undefined || change.folder || change.books !== undefined) this.look();
     if (change.folder || change.books !== undefined || change.bibliography) void this.bibliography.update();
@@ -145,8 +149,10 @@ export default class LiteratureReaderPlugin extends Plugin {
   dressed(): void { this.paint(); for (const d of this.styles.keys()) d.body.toggleClass('pdfr-own-hl', !themeSays(d, '--hl-rule-width')); }
   /** Whether the bottom of notes has one look. */
   private bottom(): void { for (const d of this.styles.keys()) d.body.toggleClass('pdfr-bottom', this.prefs().bottom); }
-  private dress(d: Document): void { this.styles.set(d, sheetIn(d)); this.dressed(); this.bottom(); }
-  private undress(): void { for (const [d, s] of this.styles) { if (s) d.adoptedStyleSheets = d.adoptedStyleSheets.filter((x) => x !== s); d.body.removeClass('pdfr-bottom'); d.body.removeClass('pdfr-own-hl'); } }
+  /** Whether the page and tags of a highlight stand above its words. */
+  private above(): void { for (const d of this.styles.keys()) d.body.toggleClass('pdfr-page-top', this.prefs().pageOnTop); }
+  private dress(d: Document): void { this.styles.set(d, sheetIn(d)); this.dressed(); this.bottom(); this.above(); }
+  private undress(): void { for (const [d, s] of this.styles) { if (s) d.adoptedStyleSheets = d.adoptedStyleSheets.filter((x) => x !== s); d.body.removeClass('pdfr-bottom'); d.body.removeClass('pdfr-page-top'); d.body.removeClass('pdfr-own-hl'); } }
 
   /** Keeps `data`, soon: scrolling asks for this all the time. */
   later = debounce(() => { this.save(); this.look(); }, 1500, true);
@@ -217,6 +223,7 @@ export default class LiteratureReaderPlugin extends Plugin {
     inNote('insert-highlight', 'Insert the highlight above this comment', 'text-quote', (v) => void this.comments.quoteHere(v), (v) => !!this.comments.at(v));
     this.addCommand({ id: 'make-this-note', name: 'Make this note', checkCallback: (checking) => this.makeHere(checking) });
     this.addCommand({ id: 'complete-notes', name: 'Complete the notes of this book', checkCallback: (checking) => this.sitting.here(checking) });
+    this.addCommand({ id: 'link-chapters', name: 'Link concept notes to their chapters', checkCallback: (checking) => this.chapters.here(checking) });
     this.addCommand({ id: 'bibliography', name: 'Write the bibliography', callback: () => void this.bibliography.now() });
     this.addCommand({ id: 'export-article', name: 'Export article', checkCallback: (checking) => {
       const note = this.app.workspace.getActiveFile(), is = !!this.exporting && note?.extension === 'md';
@@ -254,6 +261,7 @@ export default class LiteratureReaderPlugin extends Plugin {
     this.foot = new Foot(this.app, this);
     this.maker = new Maker(this.app, () => this.prefs());
     this.comments = new Comments(this.app, this);
+    this.chapters = new Chapters(this.app, this);
     this.peek = new Peek(this.app, this.comments);
     this.sitting = new Sitting(this.app, this);
     for (const e of ['changed', 'resolved'] as const) this.registerEvent(this.app.metadataCache.on(e as 'changed', () => this.sitting.stale()));
@@ -285,7 +293,7 @@ export default class LiteratureReaderPlugin extends Plugin {
   /** Obsidian: data.json came from another device. Open tabs hold parts of `data`, so those are changed, not replaced. */
   async onExternalSettingsChange(): Promise<void> {
     await this.file.changed(this.data, (next) => this.take(next));
-    this.paint(); this.bottom(); this.look();
+    this.paint(); this.bottom(); this.above(); this.look();
     for (const v of this.readers()) v.relook();
   }
   /** The other tabs of its kind follow a change that holds for all. */
@@ -449,16 +457,17 @@ export default class LiteratureReaderPlugin extends Plugin {
       const pdf = from?.file ?? (note && this.pairs.pdfOf(note)), v = from ?? this.readers().find((r) => r.file === pdf) ?? null, page = v?.current() ?? 0;
       const own = note ?? await this.adding.noteFor(pdf!), state = v?.state ?? Object.values(this.data.files ?? {}).find((r) => pdf && r.file === pdf.path), text = await this.writer.text(own), there = chapters(text), outline = v?.doc?.outline ?? [];
       const find = (title: string, file: string): TFile | null => this.maker.exists(title) ?? this.maker.exists(file);
+      // In the literature note you mean the chapter your cursor is under, whatever page you read last.
+      const here = note && this.writer.view(note), under = here?.getMode() === 'source' ? chapterAround(text, here.editor.posToOffset(here.editor.getCursor()))?.name : undefined;
       const w = new ConceptWindow(this.app, {
-        chapter: chapterFor(text, (l) => !!pdf && this.writer.leads(own, pdf)(l), this.placeOf(outline, page, state?.chapter)) ?? state?.chapter ?? '',
+        chapter: under ?? chapterFor(text, (l) => !!pdf && this.writer.leads(own, pdf)(l), this.placeOf(outline, page, state?.chapter)) ?? state?.chapter ?? '',
         chapters: [...new Set([...there, ...listed(outline).map((o) => o.title.replace(/\s+/g, ' ').trim())])],
         there: (title, file) => { const f = find(title, file); return f && f !== own ? f.basename : null; },
         save: async ({ title, file, chapter }) => {
           if (find(title, file) === own) throw new Error('That is the name of the literature note itself.');
-          const kind = [...this.maker.kinds(), ...DEFAULT_KINDS].find((k) => k.id === 'concept')!, { note: made, made: isNew } = await this.maker.make(kind, title, own, { file });
+          const { note: made, made: isNew } = await this.indexed(own, pdf, title, { chapter, later: laterThan(outline, chapter) }, { file });
           if (state) state.chapter = chapter;
           this.save();
-          await this.list(own, pdf, made, title, { chapter, later: laterThan(outline, chapter) });
           if (isNew && v && pdf) this.stays(pdf, made);
           await this.enterNew(v, made, isNew);
         },
@@ -485,9 +494,14 @@ export default class LiteratureReaderPlugin extends Plugin {
       const here = note && this.writer.view(note), name = chapter ?? (here ? chapterOver(text, here.editor.posToOffset(here.editor.getCursor())) : chapterFor(text, (l) => !!pdf && this.writer.leads(own, pdf)(l), this.placeOf(outline, v?.current() ?? 0, v?.state?.chapter)));
       if (!name) { new Notice(`Which chapter is not known. Write its heading in ${plain(own)}, such as ## 3. The title, and put the cursor there.`, 10000); return null; }
       const head = chapterHead(text, name), { number, title } = numberedAs(head?.text ?? name), file = head?.link ?? fileName(title, 'hyphens'), pages = v && this.pagesOf(v, name);
-      const kind = [...this.maker.kinds(), ...DEFAULT_KINDS].find((k) => k.id === 'chapter')!, { note: at, made } = await this.maker.make(kind, title, own, { file, part: { ...(number === null ? {} : { chapter: number }), ...(pages ? { pages } : {}) } });
-      if (at === own) throw new Error('That is the name of the literature note itself.');
-      await this.writer.insert(own, (t) => linkChapter(t, name, this.app.metadataCache.fileToLinktext(at, own.path, true), laterThan(outline, name)));
+      const kind = [...this.maker.kinds(), ...DEFAULT_KINDS].find((k) => k.id === 'chapter')!, { note: at, made } = await this.chapters.one(async () => {
+        const m = await this.maker.make(kind, title, own, { file, part: { ...(number === null ? {} : { chapter: number }), ...(pages ? { pages } : {}) } });
+        if (m.note === own) throw new Error('That is the name of the literature note itself.');
+        const led = await this.writer.insert(own, (t) => linkChapter(t, name, this.app.metadataCache.fileToLinktext(m.note, own.path, true), laterThan(outline, name)));
+        // One that was there opens, and nothing is written.
+        if (m.made || led) await this.chapters.adopt(own, m.note);
+        return m;
+      });
       if (made && v && pdf) this.stays(pdf, at);
       await this.enterNew(v, at, made);
       return at;
@@ -533,9 +547,13 @@ export default class LiteratureReaderPlugin extends Plugin {
     return w;
   }
   /** The same for a note made from your comments. */
-  listed(own: TFile, pdf: TFile | null, made: TFile, title: string, chapter: string | null, page: number): Promise<void> {
+  noted(own: TFile, pdf: TFile | null, title: string, chapter: string | null, page: number): Promise<{ note: TFile; made: boolean }> {
     const outline = this.readers().find((r) => r.file === pdf)?.doc?.outline ?? [];
-    return this.list(own, pdf, made, title, chapter === null ? this.placeOf(outline, page) : { chapter, later: laterThan(outline, chapter) });
+    return this.indexed(own, pdf, title, chapter === null ? this.placeOf(outline, page) : { chapter, later: laterThan(outline, chapter) });
+  }
+  /** A concept note, its place in the index of the literature note, and its chapter. */
+  private indexed(own: TFile, pdf: TFile | null, title: string, place: Place, o: { file?: string; related?: string[] } = {}): Promise<{ note: TFile; made: boolean }> {
+    return this.chapters.concept(own, title, o, (t) => chapterFor(t, (l) => !!pdf && this.writer.leads(own, pdf)(l), place), (made) => this.list(own, pdf, made, title, place));
   }
   /** A concept note into the index of the literature note. */
   private async list(own: TFile, pdf: TFile | null, made: TFile, title: string, place: Place): Promise<void> {
@@ -781,8 +799,7 @@ export default class LiteratureReaderPlugin extends Plugin {
   /** The link to the note of a tag or concept, which is made if there is none; a concept names the other tags and joins the index. Null: it could not be made, and you have been told. */
   private async tagNote(kind: string, title: string, from: TFile | null, others: string[], pdf: TFile, index: Place = { chapter: null, later: [] }): Promise<string | null> {
     try {
-      const own = kind === 'concept', { note } = await this.maker.make([...this.maker.kinds(), ...DEFAULT_KINDS].find((k) => k.id === kind)!, title, from, own ? { related: others } : {});
-      if (own && from && note !== from) await this.list(from, pdf, note, title, index);
+      const own = kind === 'concept', { note } = own && from ? await this.indexed(from, pdf, title, index, { related: others }) : await this.maker.make([...this.maker.kinds(), ...DEFAULT_KINDS].find((k) => k.id === kind)!, title, from, own ? { related: others } : {});
       return this.app.metadataCache.fileToLinktext(note, '', true);
     } catch (e) {
       console.error('Literature Reader', e);
@@ -920,14 +937,10 @@ export default class LiteratureReaderPlugin extends Plugin {
   /** Your last click or key: where a link you follow stands. */
   private pressed: Event | null = null;
   private row: { close(): void } | null = null;
-  /** The literature note a note comes from: itself, or the first its `source` or `related` leads to. */
-  literature(note: TFile): TFile | null {
-    const is = (f: TFile | null): boolean => f?.extension === 'md' && (this.library.holds(f.path) || !!this.pairs.pdfOf(f)), cache = this.app.metadataCache, p = cache.getFileCache(note)?.frontmatter;
-    if (is(note)) return note;
-    return [p?.source, p?.related].flat().filter((l): l is string => typeof l === 'string').map((l) => cache.getFirstLinkpathDest(getLinkpath(l.replace(/^\s*\[\[|\]\]\s*$/g, '')), note.path)).find(is) ?? null;
-  }
+  /** The literature note a note comes from: itself, or the one its `source` or `related` leads to, a chapter's note between them or not. */
+  literature(note: TFile): TFile | null { return this.chapters.literature(note); }
   /** A link in a reading note that asks for a note there is not. Null: it is Obsidian's. */
-  private asked(link: string, source: string): { link: string; name: string; note: TFile; from: TFile; /** The link stands in the heading of a chapter. */ chapter?: NonNullable<ReturnType<typeof chapterLinked>> } | null {
+  private asked(link: string, source: string): { link: string; name: string; note: TFile; from: TFile; /** The place of the link in the note, if it is known. */ at?: number; /** The link stands in the heading of a chapter. */ chapter?: NonNullable<ReturnType<typeof chapterLinked>> } | null {
     const name = asksFor(link), note = name && this.maker.kinds().length ? this.app.vault.getFileByPath(source) : null;
     if (!name || note?.extension !== 'md') return null;
     const there = this.app.metadataCache.getFirstLinkpathDest(getLinkpath(link), source);
@@ -944,12 +957,14 @@ export default class LiteratureReaderPlugin extends Plugin {
     this.row = openRow({ at, into, name: q.chapter?.title ?? q.name, kinds: first ? [first, ...kinds.filter((k) => k.id !== first.id)].slice(0, MOST_KINDS) : kinds, onKind: (k) => void this.makeFor(q, k).then((note) => { if (note) then?.(note); }), onClose: () => { this.row = null; } });
   }
   /** The note a link asks for. You stay where you are; the link in your note changes only if it would not lead there. */
-  private async makeFor({ link, name, note, from, chapter }: NonNullable<ReturnType<LiteratureReaderPlugin['asked']>>, kind: Kind): Promise<TFile | null> {
+  private async makeFor({ link, name, note, from, at, chapter }: NonNullable<ReturnType<LiteratureReaderPlugin['asked']>>, kind: Kind): Promise<TFile | null> {
     let made: TFile | null = null;
     try {
-      const m = kind.id === 'chapter' ? await this.maker.make(kind, chapter?.title ?? name, from, { file: name, ...(chapter?.number != null ? { part: { chapter: chapter.number } } : {}) }) : await this.fromLink(kind, name, from);
+      const m = await this.chapters.linked({ link, note, from, at }, kind,
+        (source) => (kind.id === 'chapter' ? this.maker.make(kind, chapter?.title ?? name, from, { file: name, ...(chapter?.number != null ? { part: { chapter: chapter.number } } : {}) }) : this.fromLink(kind, name, from, source)),
+        (to) => { made = to; return this.pointAt(note, link, to); });
       made = m.note;
-      if (await this.pointAt(note, link, made) && !m.made) new Notice(`There is a note already: ${made.basename}. The link leads there now.`);
+      if (m.pointed && !m.made) new Notice(`There is a note already: ${made.basename}. The link leads there now.`);
     } catch (e) {
       console.error('Literature Reader', e);
       new Notice(made ? `${made.basename} is there, but the link in ${plain(note)} could not be changed.` : `The note ${name} could not be made: ${(e as Error).message}`, 10000);
@@ -964,14 +979,12 @@ export default class LiteratureReaderPlugin extends Plugin {
     return true;
   }
   async makeAt(link: string, name: string, note: TFile, from: TFile, kind: Kind): Promise<TFile> {
-    const { note: made } = await this.fromLink(kind, name, from);
-    await this.pointAt(note, link, made);
-    return made;
+    return (await this.chapters.linked({ link, note, from }, kind, (source) => this.fromLink(kind, name, from, source), (to) => this.pointAt(note, link, to))).note;
   }
   /** A book called by its abbreviation gets its title, and the abbreviation as an alias. */
-  private fromLink(kind: Kind, name: string, from: TFile): ReturnType<Maker['make']> {
+  private fromLink(kind: Kind, name: string, from: TFile, source?: string): ReturnType<Maker['make']> {
     const known = kind.id === 'book' ? Object.entries(this.shortsOf(from)).find(([short, title]) => short === name || sameName(title, name)) : undefined;
-    return known ? this.maker.make(kind, known[1], from, { aliases: [known[0]] }) : this.maker.make(kind, name, from);
+    return known ? this.maker.make(kind, known[1], from, { aliases: [known[0]] }) : this.maker.make(kind, name, from, source ? { source } : {});
   }
   /** The abbreviations of a literature note's PDF, as far as you have met them. */
   private shortsOf(note: TFile): Record<string, string> {
@@ -1045,7 +1058,7 @@ export default class LiteratureReaderPlugin extends Plugin {
   makeHere(checking: boolean): boolean {
     const f = Platform.isMobile ? null : this.app.workspace.getActiveFile(), v = f?.extension === 'md' ? this.writer.view(f) : null, at = v?.getMode() === 'source' ? linkAt(v.editor.getValue(), v.editor.posToOffset(v.editor.getCursor())) : null;
     const q = at && this.asked(at.link, f!.path);
-    if (q && !checking) this.offer(q, cursorOf(v!, at.from), v!.contentEl.ownerDocument.body);
+    if (q && !checking) this.offer({ ...q, at: at.from }, cursorOf(v!, at.from), v!.contentEl.ownerDocument.body);
     return !!q;
   }
 
@@ -1060,8 +1073,8 @@ export default class LiteratureReaderPlugin extends Plugin {
       const q = this.asked(link, source);
       if (!q || (then && !q.chapter)) return false;
       const el = this.pressed?.type === 'pointerdown' ? this.pressed.target as HTMLElement | null : null, v = el ? null : this.writer.view(q.note);
-      if (el) this.offer(q, placeOf(el, this.pressed as PointerEvent), el.ownerDocument.body, then);
-      else if (v?.getMode() === 'source') this.offer(q, cursorOf(v, v.editor.posToOffset(v.editor.getCursor())), v.contentEl.ownerDocument.body, then);
+      if (el) this.offer({ ...q, at: offsetOf(this.writer.view(q.note), el) }, placeOf(el, this.pressed as PointerEvent), el.ownerDocument.body, then);
+      else if (v?.getMode() === 'source') this.offer({ ...q, at: v.editor.posToOffset(v.editor.getCursor()) }, cursorOf(v, v.editor.posToOffset(v.editor.getCursor())), v.contentEl.ownerDocument.body, then);
       else return false;
       return true;
     };
@@ -1102,6 +1115,11 @@ function placeOf(el: HTMLElement, e: PointerEvent): Pick<DOMRect, 'left' | 'top'
   const link = el.closest<HTMLElement>('a, .cm-hmd-internal-link, .cm-underline, .multi-select-pill, .metadata-link'), box = link && Array.from(link.getClientRects()).find((r) => r.top <= e.clientY && e.clientY <= r.bottom);
   // Pressed without a pointer, as a screen reader does, there is no place on a line.
   return box ?? (link && !e.clientX && !e.clientY ? link.getBoundingClientRect() : null) ?? { left: e.clientX, top: e.clientY - 10, bottom: e.clientY + 10 };
+}
+/** Where in the text of an open note something stands that you clicked on; not known in reading view and in the properties. */
+function offsetOf(v: MarkdownView | null, el: HTMLElement): number | undefined {
+  const cm = (v?.editor as unknown as { cm?: { posAtDOM?(el: Node): number } } | undefined)?.cm;
+  try { return v?.getMode() === 'source' && el.closest('.cm-content') && v.contentEl.contains(el) ? cm?.posAtDOM?.(el) : undefined; } catch { return undefined; }
 }
 /** A place in the text of an open note; Obsidian keeps CodeMirror's view at `editor.cm`. */
 function cursorOf(v: MarkdownView, at: number): Pick<DOMRect, 'left' | 'top' | 'bottom'> {

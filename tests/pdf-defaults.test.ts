@@ -113,6 +113,20 @@ test('one look for the bottom of notes: on at first, in every window, and the sw
   const s = fresh(), on: boolean[] = []; s.p.styles.set({ body: { toggleClass: (c: string, v: boolean) => { assert.equal(c, 'pdfr-bottom'); on.push(v); } } }, { textContent: '' }); s.p.file = { save: async () => {} }; delete s.p.prefs; delete s.p.set; s.p.scans.tesseract = async () => null;
   s.p.bottom(); const tab = new ReaderSettings(s.app, s.p); tab.update(); await tab.containerEl.all().find((e: any) => e.dataset.setting === 'One look for the bottom of a note').querySelector('.toggle').set(false); await new Promise((r) => setTimeout(r, 5)); assert.deepEqual(on, [true, false]);
 });
+test('page and tags above a highlight: on for new and older data, in every window; the switch takes it away at once, and it goes with the plugin', async () => {
+  const s = fresh(), page = () => { const on = new Set<string>(); return { on, body: { toggleClass: (c: string, v: boolean) => { if (v) on.add(c); else on.delete(c); }, removeClass: (c: string) => on.delete(c) } }; }, one = page(), two = page(); s.p.file = { save: async () => {} }; for (const f of ['prefs', 'set', 'paint', 'dress']) delete s.p[f]; s.p.scans.tesseract = async () => null;
+  const has = (): boolean[] => [one, two].map((d) => d.on.has('pdfr-page-top'));
+  assert.equal(J(DEFAULTS).pageOnTop, true); assert.equal(s.p.prefs().pageOnTop, true, 'saved before there was a choice');
+  for (const d of [one, two]) { s.p.styles.set(d, null); } s.p.above(); assert.deepEqual(has(), [true, true]);
+  const tab = new ReaderSettings(s.app, s.p); tab.update(); const toggle = tab.containerEl.all().find((e: any) => e.dataset.setting === 'Page and tags above a highlight').querySelector('.toggle');
+  await toggle.set(false); await rest(5); assert.deepEqual(has(), [false, false]); assert.equal(s.p.data.settings.pageOnTop, false);
+  await s.p.set({ pageOnTop: true }); assert.deepEqual(has(), [true, true]); s.p.undress(); assert.deepEqual(has(), [false, false]);
+});
+test('page and tags above a highlight: a window that opens later has it, and a change from another device comes at once', async () => {
+  const s = await loaded({ settings: {} }), on = new Set<string>(), body = { toggleClass: (c: string, v: boolean) => { if (v) on.add(c); else on.delete(c); } }, view = { CSSStyleSheet: class { replaceSync() {} }, getComputedStyle: () => ({ getPropertyValue: () => '' }) }, d = { body, adoptedStyleSheets: [], defaultView: view, win: view };
+  delete s.p.paint; delete s.p.dress; s.p.dress(d); assert.ok(on.has('pdfr-page-top'));
+  s.disk.now = { settings: { pageOnTop: false } }; await s.p.onExternalSettingsChange(); assert.ok(!on.has('pdfr-page-top'));
+});
 test('where the notes of books go: the new folder only for a first installation, also after it was saved; who had an empty field keeps it', async () => {
   const a = await loaded(null); assert.equal(a.p.prefs().books, 'References/Books'); await a.p.set({ glow: 3 });
   assert.equal((await loaded(a.disk.now)).p.prefs().books, 'References/Books'); assert.equal(a.disk.now.settings.books, undefined);

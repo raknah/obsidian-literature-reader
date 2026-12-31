@@ -1,12 +1,14 @@
 /** What you do with a comment and its page number, in any note: copy it into another note, and see or put in the passage it is about. */
 import { getLinkpath, Notice, SuggestModal, type App, type MarkdownView, type TFile } from 'obsidian';
 import type { Found } from '../core/pdf-callout.ts';
+import { chapterAround } from '../core/pdf-chapters.ts';
 import { ruleOf } from '../core/pdf-colors.ts';
 import { samePlace, type PdfLink } from '../core/pdf-link.ts';
-import { above, chapterOver, plainEnd, refAt, refsIn, relink, take, type Ref } from '../core/pdf-move.ts';
+import { above, plainEnd, refAt, refsIn, relink, take, type Ref } from '../core/pdf-move.ts';
 import { fit, rankNames, type Name } from '../core/pdf-names.ts';
 import { insertAt } from '../core/pdf-place.ts';
 import { DEFAULT_KINDS, fileName } from '../core/note-make.ts';
+import type { Chapters } from './chapters.ts';
 import { quoteInto } from './foot.ts';
 import { namesOf, type Maker } from './make.ts';
 import type { Marks } from './marks.ts';
@@ -17,8 +19,9 @@ import type { NoteWriter } from './write.ts';
 export interface CommentHost {
   prefs(): Settings; pairs: Pairs; marks: Marks; writer: NoteWriter; maker: Maker;
   literature(note: TFile): TFile | null;
-  /** A new note into the index of its literature note; `chapter` null: found by the page. */
-  listed(own: TFile, pdf: TFile | null, made: TFile, title: string, chapter: string | null, page: number): Promise<void>;
+  chapters: Pick<Chapters, 'chapterOf'>;
+  /** A concept note, and its place in the index of its literature note; `chapter` null: found by the page. */
+  noted(own: TFile, pdf: TFile | null, title: string, chapter: string | null, page: number): Promise<{ note: TFile; made: boolean }>;
 }
 /** A passage in the note that keeps it. */
 interface Kept { pdf: TFile; found: Found; note: TFile }
@@ -26,7 +29,7 @@ interface Kept { pdf: TFile; found: Found; note: TFile }
 type Choice = { note: TFile; text: string; small?: string } | { make: string };
 
 const MOST = 30;
-export class Chooser extends SuggestModal<Choice> {
+class Chooser extends SuggestModal<Choice> {
   private all: { f: TFile; n: Name }[] | null = null;
   private o: { but: TFile; first: Set<TFile>; there(name: string): boolean; chosen(c: Choice): void };
   constructor(app: App, o: Chooser['o']) {
@@ -67,9 +70,9 @@ export class Comments {
     let to: TFile, isNew = false;
     if ('make' in c) {
       const ref = refsIn(got.text)[0], pdf = ref ? this.host.pairs.target(ref.link.path, from.path) : null, own = this.host.literature(from) ?? (pdf && this.host.pairs.noteOf(pdf));
-      const kind = [...this.host.maker.kinds(), ...DEFAULT_KINDS].find((k) => k.id === 'concept')!, m = await this.host.maker.make(kind, c.make, own);
+      const kind = [...this.host.maker.kinds(), ...DEFAULT_KINDS].find((k) => k.id === 'concept')!, chapter = !own ? null : own === from ? chapterAround(was, got.from) : (await this.host.chapters.chapterOf(from, own))?.c;
+      const m = own ? await this.host.noted(own, pdf ?? this.host.pairs.pdfOf(own), c.make, chapter?.name ?? null, ref?.link.page ?? 0) : await this.host.maker.make(kind, c.make, null);
       to = m.note; isNew = m.made;
-      if (own && own !== to) await this.host.listed(own, pdf ?? this.host.pairs.pdfOf(own), to, c.make, own === from ? chapterOver(was, got.from) : null, ref?.link.page ?? 0);
     } else to = c.note;
     const cache = this.app.metadataCache, text = relink(got.text, (path) => { const f = cache.getFirstLinkpathDest(getLinkpath(path), from.path); return f ? cache.fileToLinktext(f, to.path, true) : path; });
     await this.host.writer.insert(to, (t) => insertAt(t, null, text).change);

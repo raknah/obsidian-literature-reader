@@ -49,9 +49,15 @@ test('in the fields of the pen: what Enter, Tab and Escape do there', async () =
   const tag = await stand((r, v) => { pick(r); v.press('Tab'); }); assert.equal(doc.activeElement.tag, 'input');
   assert.deepEqual([...names(tag.keys())], ['Add', 'To the comment', 'Back to the page']);
   const el = tag.r.v.contentEl; doc.activeElement.fire('keydown', eventOf('Tab', doc.activeElement)); assert.equal(doc.activeElement.tag, 'textarea');
-  assert.deepEqual([...names(tag.keys())], ['Add', 'To the tags', 'Back to the page']);
+  assert.deepEqual([...names(tag.keys())], ['Add', 'Bold', 'Italic', 'Web link', 'To the tags', 'Back to the page']);
   doc.activeElement.fire('keydown', eventOf('Shift+Tab', doc.activeElement)); assert.equal(doc.activeElement.tag, 'input');
   doc.activeElement.fire('keydown', eventOf('Escape', doc.activeElement)); assert.ok(names(tag.keys()).includes('Close the pen')); assert.ok(el.querySelector('.pdfr-pen'));
+});
+test('Cmd+B in a comment: the view lets the key through to the field, before a command of Obsidian\'s takes it', async () => {
+  const s = await stand((r, v) => { pick(r); v.press('Tab'); }), v = s.r.v, held = () => v.scope.keys.filter((k: any) => ['B', 'I', 'K'].includes(k.key)).map((k: any) => k.fn(eventOf('Mod+b', doc.activeElement)));
+  assert.deepEqual(held(), []); doc.activeElement.fire('keydown', eventOf('Tab', doc.activeElement)); assert.deepEqual(held(), [true, true, true]);
+  const w = doc.activeElement; w.setRangeText = (t: string, a: number, b: number) => { w.value = w.value.slice(0, a) + t + w.value.slice(b); }; w.type('word'); w.setSelectionRange(0, 4); w.fire('keydown', eventOf('Mod+b', w)); assert.equal(w.value, '**word**');
+  v.pen.close(); assert.deepEqual(held(), []);
 });
 test('the search field: next, the one before, closed', async () => {
   const s = await stand((_r, v) => v.find()); assert.deepEqual([...names(s.keys())], ['Next', 'The one before', 'Close']);

@@ -18,6 +18,8 @@ export interface Settings {
   passages: boolean;
   /** The highlights kept in a literature note, and Obsidian's linked mentions, look like those passages. */
   bottom: boolean;
+  /** The page and the tags of a highlight stand above its words, or below them. */
+  pageOnTop: boolean;
   /** The golden light around the letters of a PDF in the dark theme: 0 is none, 100 the most. */
   glow: number;
   /** Folders of literature notes, PDFs, notes of books, and covers and files of books; the bibliography; what a new note begins with. */
@@ -35,7 +37,7 @@ export interface Settings {
 /** Neutral: the reader is given to others. The three types are as in PDF++. */
 export const DEFAULTS: Settings = {
   colors: [{ id: 'idea', name: 'Idea', hex: '#19b5b8' }, { id: 'important', name: 'Important', hex: '#ff0000' }, { id: 'concept', name: 'Concept', hex: '#a4c115' }],
-  dropRefs: true, noteSide: 'right', opens: 'reader', read: 'eng', head: true, passages: true, bottom: true, glow: 0, lookUp: 'at once', findRefs: true,
+  dropRefs: true, noteSide: 'right', opens: 'reader', read: 'eng', head: true, passages: true, bottom: true, pageOnTop: true, glow: 0, lookUp: 'at once', findRefs: true,
   folder: 'References', files: 'References/PDFs', books: 'References/Books', covers: 'References/covers', bibliography: '', body: '', quoted: '', kinds: DEFAULT_KINDS,
 };
 
@@ -94,6 +96,7 @@ export class ReaderSettings extends PluginSettingTab {
       row('Title above the note', 'Literature notes begin with title, authors and where you stopped reading, and their properties show the citation as one row. It is only shown, not written into the note.', (s) => s.addToggle((t) => t.setValue(now.head).onChange((head) => void p.set({ head })))),
       row('Passages under an idea', 'Below a note, the highlights tagged with it and what you wrote about them. They are only shown, not written into the note.', (s) => s.addToggle((t) => t.setValue(now.passages).onChange((passages) => void p.set({ passages })))),
       row('One look for the bottom of a note', 'The highlights kept in a literature note, and Obsidian\'s linked mentions, look like those passages. Tags at the end of a highlight show as the colour of its line. Nothing in the note changes.', (s) => s.addToggle((t) => t.setValue(now.bottom).onChange((bottom) => void p.set({ bottom })))),
+      row('Page and tags above a highlight', 'Off: they stand below its words. Nothing in the note changes.', (s) => s.addToggle((t) => t.setValue(now.pageOnTop).onChange((pageOnTop) => void p.set({ pageOnTop })))),
       row('Golden glow', 'In the dark theme, a golden light around the letters of a PDF. All the way left is none. Not in the original look.', (s) => s.addSlider((x) => {
         x.setLimits(0, 100, 5).setValue(now.glow);
         // You see it on the page while you drag; it is kept when you let go.

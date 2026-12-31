@@ -306,11 +306,12 @@ body { --pdfr-own-paper: var(--background-primary); --pdfr-own-ink: var(--text-n
 
 /* The index of a literature note: chapters and concept notes as a page of contents, in any theme. Not by hand: tools/contents-css.ts. */
 /* >>> lists of linked headings: written by tools/contents-css.ts */
-body .pdfr-note :is(.is-live-preview, .markdown-preview-view) :where(.pdfr-entry):not(._._._._._._) { margin: 0; padding: .17em 0; border: 0; text-align: start; letter-spacing: 0; font-size: 1em; font-weight: 500; line-height: 1.5; --h1-size: 1em; --h2-size: 1em; --h3-size: 1em; --h4-size: 1em; --h5-size: 1em; --h6-size: 1em; --h1-weight: 500; --h2-weight: 500; --h3-weight: 500; --h4-weight: 500; --h5-weight: 500; --h6-weight: 500; --h1-line-height: 1.5; --h2-line-height: 1.5; --h3-line-height: 1.5; --h4-line-height: 1.5; --h5-line-height: 1.5; --h6-line-height: 1.5; --link-color: currentColor; --link-decoration: none; --link-decoration-hover: none; --link-external-color: currentColor; --link-external-decoration: none; --link-weight: inherit }
-body .pdfr-note :is(.is-live-preview, .markdown-preview-view) :where(.pdfr-entry-3):not(._._._._._._) { padding-inline-start: 1.7em; font-size: .94em; font-weight: 400; color: var(--text-muted); --h1-weight: 400; --h2-weight: 400; --h3-weight: 400; --h4-weight: 400; --h5-weight: 400; --h6-weight: 400; --h1-color: var(--text-muted); --h2-color: var(--text-muted); --h3-color: var(--text-muted); --h4-color: var(--text-muted); --h5-color: var(--text-muted); --h6-color: var(--text-muted) }
-body .pdfr-note :is(.is-live-preview, .markdown-preview-view) :where(.pdfr-entry-4):not(._._._._._._) { padding-inline-start: 3.4em }
-body .pdfr-note :is(.is-live-preview, .markdown-preview-view) :where(.pdfr-entry-group):not(._._._._._._) { padding: 1.4em 0 .35em; font-size: 1.2em; font-weight: 700; line-height: 1.35; --h1-weight: 700; --h2-weight: 700; --h3-weight: 700; --h4-weight: 700; --h5-weight: 700; --h6-weight: 700 }
-body .pdfr-note :is(.is-live-preview, .markdown-preview-view) :where(.pdfr-entry-gap):not(._._._._._._):not(.cm-active) { font-size: 1px; line-height: 1px }
+body .pdfr-note :is(.is-live-preview, .markdown-preview-view) :where(.pdfr-entry):not(._._._._._._._._._._._._._._) { margin: 0; padding-inline: 0; line-height: round(1.45em + .003px, 1px); padding-block: calc(round(0.4em + .003px, 1px) * var(--entry-space, 1)) 0; border: 0; text-align: start; letter-spacing: 0; font-size: 1em; font-weight: 500; --h1-size: 1em; --h2-size: 1em; --h3-size: 1em; --h4-size: 1em; --h5-size: 1em; --h6-size: 1em; --h1-weight: 500; --h2-weight: 500; --h3-weight: 500; --h4-weight: 500; --h5-weight: 500; --h6-weight: 500; --h1-line-height: 1.5; --h2-line-height: 1.5; --h3-line-height: 1.5; --h4-line-height: 1.5; --h5-line-height: 1.5; --h6-line-height: 1.5; --link-color: currentColor; --link-decoration: none; --link-decoration-hover: none; --link-external-color: currentColor; --link-external-decoration: none; --link-weight: inherit }
+body .pdfr-note :is(.is-live-preview, .markdown-preview-view) :where(.pdfr-entry-3):not(._._._._._._._._._._._._._._) { padding-inline-start: 1.7em; font-size: 0.94em; line-height: round(1.45em / 0.94 + .003px, 1px); padding-block: calc(round(0.4em / 0.94 + .003px, 1px) * var(--entry-space, 1)) 0; font-weight: 400; color: var(--text-muted); --h1-weight: 400; --h2-weight: 400; --h3-weight: 400; --h4-weight: 400; --h5-weight: 400; --h6-weight: 400; --h1-color: var(--text-muted); --h2-color: var(--text-muted); --h3-color: var(--text-muted); --h4-color: var(--text-muted); --h5-color: var(--text-muted); --h6-color: var(--text-muted) }
+body .pdfr-note :is(.is-live-preview, .markdown-preview-view) :where(.pdfr-entry-4):not(._._._._._._._._._._._._._._) { padding-inline-start: 3.4em }
+body .pdfr-note :is(.is-live-preview, .markdown-preview-view) :where(.pdfr-entry-group):not(._._._._._._._._._._._._._._) { font-size: 1.2em; line-height: round(1.62em / 1.2 + .003px, 1px); padding-block: calc(round(1.88em / 1.2 + .003px, 1px) - round(0.4em / 1.2 + .003px, 1px) * (1 - var(--entry-space, 1))) round(0.22em / 1.2 + .003px, 1px); font-weight: 700; --h1-weight: 700; --h2-weight: 700; --h3-weight: 700; --h4-weight: 700; --h5-weight: 700; --h6-weight: 700 }
+body .pdfr-note :is(.is-live-preview, .markdown-preview-view) :where(.pdfr-entry-gap):not(._._._._._._._._._._._._._._):not(.cm-active) { font-size: 0.1em; line-height: round(0.4em / 0.1 + .003px, 1px) }
+body .pdfr-note :is(.is-live-preview, .markdown-preview-view) :where(.pdfr-entry-gap):not(._._._._._._._._._._._._._._):not(.cm-active) + * { --entry-space: 0 }
 /* <<< lists of linked headings */
 
 /* Which work is this? In the note's pane, set like the note. */
@@ -435,7 +436,7 @@ body .pdfr-note :is(.is-live-preview, .markdown-preview-view) :where(.pdfr-entry
 .pdfr-his small { display: block; font: 400 12.5px/1.6 var(--font-interface); color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .is-mobile .pdfr-passages .pdfr-side button { padding-block: 6px; }
 
-/* The parts of a highlight, whoever draws its frame: the words first, and below them, small, their page, the arrow to it and the tags. */
+/* The parts of a highlight, whoever draws its frame: the words, and below them, small, their page, the arrow to it and the tags. */
 body [data-callout="hl"][data-callout="hl"] { display: flex; flex-direction: column; }
 body [data-callout="hl"][data-callout="hl"] .callout-icon { display: none; }
 body [data-callout="hl"][data-callout="hl"] .callout-content { order: 1; }
@@ -446,8 +447,11 @@ body [data-callout="hl"][data-callout="hl"] .callout-title code { --vault-inline
 body .callout[data-callout="hl"][data-callout="hl"] .callout-title.callout-title.callout-title.callout-title.callout-title code::after { content: none; }
 body [data-callout="hl"][data-callout="hl"] .callout-title a.internal-link { border: 0; opacity: 1; color: var(--text-muted); font-weight: 400; text-decoration: none; }
 body [data-callout="hl"][data-callout="hl"] .callout-title a.internal-link:hover { color: var(--text-accent); }
-body [data-callout="hl"][data-callout="hl"] .callout-title a.internal-link[data-href*=".pdf"] { order: 1; margin-inline-start: -10px; }
-body [data-callout="hl"][data-callout="hl"] .callout-title a.internal-link:not([data-href*=".pdf"]) { order: 2; }
+body [data-callout="hl"][data-callout="hl"] .callout-title a.internal-link:is([data-href*=".pdf"], [data-href*=".epub"]) { order: 1; margin-inline-start: -10px; }
+body [data-callout="hl"][data-callout="hl"] .callout-title a.internal-link:not([data-href*=".pdf"], [data-href*=".epub"]) { order: 2; }
+/* Or above them, as in the note. The gap belongs to the words: without any there is none. */
+.pdfr-page-top [data-callout="hl"][data-callout="hl"] .callout-title { order: 0; margin: 0; }
+.pdfr-page-top [data-callout="hl"][data-callout="hl"] .callout-content > :first-child { margin-top: 8px; }
 
 /* A highlight where the theme draws none (the class is set then): a line in the colour of its type, and the words. As light as the theme's own rules, so the colours of the types win. */
 .pdfr-own-hl [data-callout="hl"] { margin: 1.2em 0; padding: 10px 16px 10px 14px; border: 0; border-left: 3px solid var(--text-faint); border-radius: 0; background: none; box-shadow: none; mix-blend-mode: normal; }
@@ -466,9 +470,12 @@ body [data-callout="hl"][data-callout="hl"] .callout-title a.internal-link:not([
 .pdfr-bottom .pdfr-kept.pdfr-kept [data-callout="hl"] .callout-title { position: static; margin: 0; }
 .pdfr-bottom .pdfr-kept.pdfr-kept [data-callout="hl"].pdfr-hl-tagged .callout-title { margin-top: 5px; }
 .pdfr-bottom .pdfr-kept.pdfr-kept [data-callout="hl"] .callout-title code { position: absolute; inset: 0 auto auto 0; box-sizing: border-box; width: 92px; padding: 0 6px 0 12px; font: 400 13px/23px var(--font-interface); color: var(--vault-teal, var(--text-normal)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pdfr-bottom .pdfr-kept.pdfr-kept [data-callout="hl"] .callout-title a.internal-link[data-href*=".pdf"] { position: absolute; inset: 0 auto auto 0; z-index: 1; width: 92px; height: 23px; margin: 0; font-size: 0; }
-.pdfr-bottom .pdfr-kept.pdfr-kept [data-callout="hl"] .callout-title a.internal-link[data-href*=".pdf"] ~ a[data-href*=".pdf"] { display: none; }
-.pdfr-bottom .pdfr-kept.pdfr-kept [data-callout="hl"] .callout-title:has(a[data-href*=".pdf"]:hover) code { color: var(--text-accent); }
+.pdfr-bottom .pdfr-kept.pdfr-kept [data-callout="hl"] .callout-title a.internal-link:is([data-href*=".pdf"], [data-href*=".epub"]) { position: absolute; inset: 0 auto auto 0; z-index: 1; width: 92px; height: 23px; margin: 0; font-size: 0; }
+.pdfr-bottom .pdfr-kept.pdfr-kept [data-callout="hl"] .callout-title a.internal-link:is([data-href*=".pdf"], [data-href*=".epub"]) ~ a:is([data-href*=".pdf"], [data-href*=".epub"]) { display: none; }
+.pdfr-bottom .pdfr-kept.pdfr-kept [data-callout="hl"] .callout-title:has(a:is([data-href*=".pdf"], [data-href*=".epub"]):hover) code { color: var(--text-accent); }
+/* Above the words, the tags stand on the line of the page number. */
+.pdfr-bottom.pdfr-page-top .pdfr-kept.pdfr-kept [data-callout="hl"].pdfr-hl-tagged .callout-title { margin: 0; line-height: 23px; }
+.pdfr-bottom.pdfr-page-top .pdfr-kept.pdfr-kept [data-callout="hl"].pdfr-hl-tagged .callout-content > :first-child { margin-top: 5px; }
 /* Between two of them is the empty line of the note. */
 .pdfr-bottom .cm-callout.pdfr-kept.pdfr-kept [data-callout="hl"] { margin: 0; }
 .pdfr-bottom .pdfr-kept .pdfr-end-tag { display: none; }
@@ -512,6 +519,7 @@ body.pdfr-bottom .pdfr-kept-rule.pdfr-kept-rule { margin-block: 24px 14px; paddi
 .pdfr-about:first-child { padding-top: 2px; }
 .pdfr-ask { display: grid; grid-template-columns: 96px 1fr; align-items: baseline; padding: 7px 12px; border-radius: 10px; cursor: pointer; }
 .pdfr-ask.is-now { background: var(--background-modifier-hover); cursor: default; }
+.pdfr-chapters .pdfr-ask { cursor: default; }
 .pdfr-ask > span { color: var(--text-muted); }
 .pdfr-sit-value { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; min-height: 22px; }
 .pdfr-sit-had { font: 400 15px/1.5 var(--font-text); }

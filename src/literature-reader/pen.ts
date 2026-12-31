@@ -1,7 +1,8 @@
 /** The pen: a stroke for each type of highlight, tags, your own words, and what the author quotes. The same one marks and edits (reading workflow, section 4). Above its line stands what goes on the highlight, below it what goes into a note. */
-import { Platform, setIcon } from 'obsidian';
+import { Platform, setIcon, type KeymapEventHandler, type Scope } from 'obsidian';
 import { sameName } from '../core/note-make.ts';
 import type { Keys, Row } from '../core/keys.ts';
+import { linkingAt, linkTo, toggle, typeKey, webLink, type Edit } from '../core/md-typing.ts';
 import type { Span } from '../core/pdf-text.ts';
 import type { Box } from '../core/pdf-trim.ts';
 import { openWord, type WordOptions, type WordRow } from './word.ts';
@@ -20,6 +21,8 @@ export interface PenOptions {
   /** The pane it opens in; `at` is the passage, in pixels of that pane. */
   into: HTMLElement; at: { right: number; top: number; bottom: number };
   picked: Picked; colors: Color[]; names(query: string): Named[];
+  /** The view's. Obsidian's own commands on Cmd+B, I and K take the key before a field has it, also where they do nothing; while you write a comment they are held off here. */
+  scope?: Scope;
   /** The type used last. */
   last?: string;
   /** Which lines are quoted, in words; null if none. Left out where nothing can be quoted: a picture. */
@@ -53,7 +56,7 @@ export function openPen(o: PenOptions): Pen {
   const row = el.createDiv({ cls: 'pdfr-row' }), about = o.word && el.createDiv({ cls: 'pdfr-word' }), labels = el.createDiv({ cls: 'pdfr-over' }), low = el.createDiv({ cls: 'pdfr-low' }), into = el.createDiv({ cls: 'pdfr-for' }), wrote = into.createDiv({ cls: 'pdfr-wrote' });
   const tags: Tag[] = (o.now?.concepts ?? []).map((c) => ({ name: c })), turns = o.lines?.quoted == null ? ['none', 'all'] as const : o.lines.quoted === ALL ? ['found', 'none'] as const : ['found', 'all', 'none'] as const;
   let word: WordRow | undefined, open = true, color = o.now?.color ?? (o.colors.some((c) => c.id === o.last) ? o.last! : o.colors[0]?.id ?? ''), quoted: Quoting = turns[0];
-  let form: { tag: HTMLInputElement; words: HTMLTextAreaElement } | null = null, aim = (): void => {}, typed = (): void => {};
+  let form: { tag: HTMLInputElement; words: HTMLTextAreaElement } | null = null, aim = (): void => {}, typed = (): void => {}, freed = (): void => {};
   /** Once you write, the pen keeps to its side of the passage. */
   let side: 'below' | 'above' | null = null;
 
@@ -61,6 +64,7 @@ export function openPen(o: PenOptions): Pen {
   const close = (): void => {
     if (!open) return;
     open = false;
+    freed();
     word?.close();
     // Without this the keys of the page would be dead after Enter in a field.
     const here = el.contains(el.ownerDocument.activeElement);
@@ -197,19 +201,46 @@ export function openPen(o: PenOptions): Pen {
     };
     const linking = (): void => {
       names.show([]);
-      const before = words.value.slice(0, words.selectionStart), m = /\[\[([^[\]\n|]*)$/.exec(before);
-      links.show(!m ? [] : o.names(m[1].trim()).slice(0, 5).map((n) => ({ text: n.text, small: n.small, run: () => {
-        const head = `${before.slice(0, m.index)}[[${n.link}]]`;
-        words.value = head + words.value.slice(before.length).replace(/^\]\]/, '');
-        words.setSelectionRange(head.length, head.length);
-        links.show([]); grow(); words.focus({ preventScroll: true });
-      } })), 0);
+      const l = linkingAt(words.value, words.selectionStart, words.selectionEnd);
+      links.show(!l ? [] : o.names(l.query).slice(0, 5).map((n) => ({ text: n.text, small: n.small, run: () => put(linkTo(l, n.link)) })), 0);
     };
-    words.addEventListener('input', () => { grow(); linking(); }); words.addEventListener('blur', () => links.show([]));
+    let putting = false;
+    /** As if you had typed it: the browser's own command, so that Cmd+Z takes it back. */
+    const put = (x: Edit): void => {
+      words.focus({ preventScroll: true });
+      if (x.from !== x.to || x.insert) {
+        putting = true;
+        words.setSelectionRange(x.from, x.to);
+        let done = false;
+        try { done = words.ownerDocument.execCommand(x.insert ? 'insertText' : 'delete', false, x.insert); } catch { /* not in this browser */ }
+        if (!done) words.setRangeText(x.insert, x.from, x.to, 'end');
+        putting = false;
+      }
+      words.setSelectionRange(...x.select);
+      grow(); linking();
+    };
+    // The command says "input" before the selection is where it belongs.
+    words.addEventListener('input', () => { if (!putting) { grow(); linking(); } });
+    let kept: KeymapEventHandler[] = [];
+    freed = () => { for (const k of kept) o.scope?.unregister(k); kept = []; };
+    // `true`: no command of Obsidian's runs, and the field gets the key. In capitals it is known on a Greek keyboard too.
+    words.addEventListener('focus', () => { freed(); if (o.scope) kept = ['B', 'I', 'K'].map((k) => o.scope!.register(['Mod'], k, () => true)); });
+    words.addEventListener('blur', () => { freed(); links.show([]); });
+    const edit = (e: KeyboardEvent): Edit | null => {
+      const t = words.value, a = words.selectionStart, b = words.selectionEnd;
+      if (!e.altKey && !e.shiftKey && (Platform.isMacOS ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey)) {
+        // With Greek letters on the keyboard the key still is the one that has a B.
+        const k = /^[a-z]$/i.test(e.key) ? e.key.toLowerCase() : /^Key([A-Z])$/.exec(e.code ?? '')?.[1].toLowerCase();
+        return k === 'b' ? toggle(t, a, b, '**') : k === 'i' ? toggle(t, a, b, '*') : k === 'k' ? webLink(t, a, b) : null;
+      }
+      // On many keyboards a bracket is typed with Alt, which Windows calls Ctrl and Alt.
+      return e.metaKey || (e.ctrlKey && !e.altKey) || (e.key === 'Backspace' && e.altKey) ? null : typeKey(t, a, b, e.key);
+    };
     words.addEventListener('keydown', (e) => {
       e.stopPropagation();
       if (e.isComposing) return;
-      const used = (): void => e.preventDefault(), plain = !e.shiftKey && !e.metaKey && !e.ctrlKey;
+      const used = (): void => e.preventDefault(), plain = !e.shiftKey && !e.metaKey && !e.ctrlKey, x = edit(e);
+      if (x) { used(); put(x); return; }
       if (plain && links.step(e.key)) used();
       else if (plain && (e.key === 'Enter' || e.key === 'Tab') && links.take()) used();
       else if (e.key === 'Escape' && links.open()) { used(); links.show([]); }
@@ -252,7 +283,7 @@ export function openPen(o: PenOptions): Pen {
     enter() { if (open) finish(true); },
     keys() {
       const at = el.ownerDocument.activeElement, adds = o.note && (!o.now || o.onQuote), quote: Row[] = adds ? [['Add with quotation', 'Mod+Enter']] : [];
-      if (form && (at === form.tag || at === form.words)) return [[[o.now ? 'Done' : 'Add', 'Enter'], ...quote], [at === form.tag ? ['To the comment', 'Tab'] : ['To the tags', 'Shift+Tab']], [['Back to the page', 'Escape']]];
+      if (form && (at === form.tag || at === form.words)) return [[[o.now ? 'Done' : 'Add', 'Enter'], ...quote], at === form.tag ? [['To the comment', 'Tab']] : [['Bold', 'Mod+b'], ['Italic', 'Mod+i'], ['Web link', 'Mod+k'], ['To the tags', 'Shift+Tab']], [['Back to the page', 'Escape']]];
       const n = Math.min(o.colors.length, 9), names = n < 5 ? o.colors.map((c) => c.name).join(', ') : 'Highlight', free = !held();
       return [
         [...(n ? [[names, n > 1 ? `1..${n}` : '1']] as Row[] : []), [form ? 'Tags and comment' : 'Tag or comment', 'Tab'], ...quote],
@@ -306,7 +337,8 @@ export function menu(el: HTMLElement, drawn: () => void): { show(items: Item[], 
   };
 }
 
-/** Your text with the words of its links only. */
-export const plainly = (t: string): string => t.replace(/\[\[([^\][]+)\]\]/g, (_, l: string) => name(l));
+/** Your text as it reads: the words of its links, without the marks of bold, italic and highlighted. */
+export const plainly = (t: string): string => t.replace(/\[\[([^\][]+)\]\]/g, (_, l: string) => name(l)).replace(/\[([^\][]+)\]\([^()\s]*\)/g, '$1')
+  .replace(/(\*\*|==)(?=\S)(.+?)\1/g, '$2').replace(/(^|[^\p{L}\p{N}*])\*(?=\S)([^*\n]*?[^\s*])\*(?![\p{L}\p{N}*])/gu, '$1$2');
 /** What a link shows: its own words if it has any, else the note's name without the folders. */
 export const name = (link: string): string => link.split('|')[1] ?? link.split('/').pop()!;

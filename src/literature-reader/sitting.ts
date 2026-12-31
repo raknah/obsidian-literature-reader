@@ -3,13 +3,13 @@ import { getLinkpath, Modal, Notice, type App, type TFile } from 'obsidian';
 import { asWritten, called, gaps, isList, kindOf, unmade, usedBefore, valuesOf, type Gap, type Missing } from '../core/note-complete.ts';
 import { sameName, type Kind, type Props } from '../core/note-make.ts';
 import { aliasesOf, type Maker } from './make.ts';
+import type { Chapters } from './chapters.ts';
 import type { Saved } from './main.ts';
 import type { NoteWriter } from './write.ts';
 
 export interface SittingHost {
   data: Saved; maker: Maker; writer: NoteWriter; remember(): void;
-  /** The literature note a note comes from, itself included. */
-  literature(note: TFile): TFile | null;
+  chapters: Pick<Chapters, 'of'>;
   /** The note of what you read now. */
   bookHere(): TFile | null;
   /** Makes the note a link asks for and points the link at it. */
@@ -41,10 +41,10 @@ export class Sitting {
     return all.filter((l) => !this.app.metadataCache.getFirstLinkpathDest(getLinkpath(l.link), note.path));
   }
   missing(note: TFile): Missing[] { return unmade(this.nowhere(note), this.host.shorts(note)).filter((m) => !this.there(m.name)); }
-  /** The notes whose `source` or `related` leads to the literature note. */
+  /** The notes whose `source` or `related` leads to the literature note, or to the note of one of its chapters. */
   notes(note: TFile): TFile[] {
-    const cache = this.app.metadataCache, links = cache.resolvedLinks;
-    return this.app.vault.getMarkdownFiles().filter((f) => f !== note && links[f.path]?.[note.path] && (cache.getFileCache(f)?.frontmatterLinks ?? []).some((l) => /^(?:source|related)(?:\.|$)/i.test(l.key) && cache.getFirstLinkpathDest(getLinkpath(l.link), f.path) === note));
+    const cache = this.app.metadataCache, links = cache.resolvedLinks, to = [note, ...this.host.chapters.of(note)];
+    return this.app.vault.getMarkdownFiles().filter((f) => f !== note && to.some((t) => t !== f && links[f.path]?.[t.path]) && (cache.getFileCache(f)?.frontmatterLinks ?? []).some((l) => { const t = /^(?:source|related)(?:\.|$)/i.test(l.key) && cache.getFirstLinkpathDest(getLinkpath(l.link), f.path); return !!t && t !== f && to.includes(t); }));
   }
   /** `also`: notes made a moment ago, whose links Obsidian may not have followed yet. */
   gaps(note: TFile, also: TFile[] = []): Gap[] {

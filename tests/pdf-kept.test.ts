@@ -32,7 +32,7 @@ test('a highlight says by a class what gives it its colour: a link to a note, no
     return el.children[0];
   };
   const says = (c: El): string[] => ['pdfr-hl-tagged', 'pdfr-hl-spaced'].filter((x) => c.hasClass(x));
-  assert.deepEqual(says(one(['a.pdf#page=3'])), []);
+  assert.deepEqual(says(one(['a.pdf#page=3'])), []); assert.deepEqual(says(one(['a.epub#page=3'])), [], 'a book is a file too');
   assert.deepEqual(says(one(['a.pdf#page=3', 'Idea'])), ['pdfr-hl-tagged']);
   assert.deepEqual(says(one(['a.pdf#page=3'], '#spaced')), ['pdfr-hl-spaced']);
   assert.deepEqual(says(one(['a.pdf#page=3'], '#other')), []);

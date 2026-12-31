@@ -623,7 +623,7 @@ export class ReaderView extends FileView {
     this.under = p;
     const writing = (): string | undefined => this.host.writing(this)?.basename, home = (): string | undefined => this.host.home(this, p);
     this.pen = openPen({
-      into: this.contentEl, at, picked: p, colors: inUse(this.host.prefs().colors), names: this.host.names(this), last: this.host.data.color, lines: p.kind === 'text' ? { quoted: whichLines(this.partsOf(p)) } : undefined,
+      into: this.contentEl, at, scope: this.scope ?? undefined, picked: p, colors: inUse(this.host.prefs().colors), names: this.host.names(this), last: this.host.data.color, lines: p.kind === 'text' ? { quoted: whichLines(this.partsOf(p)) } : undefined,
       get note() { return writing(); }, get home() { return home(); }, onReference: () => this.host.refer(this, p), ...(p.kind === 'text' && p.parts[0]?.range ? { onSource: () => this.host.source(this, p), margin: this.margin(p) } : {}),
       word: edit ? undefined : this.host.word(this, p), onMark: (m) => this.host.capture(this, p, m), ...edit, onClose: () => { this.pen = null; this.pick = null; this.kept = null; this.selecting?.clear(); },
     });

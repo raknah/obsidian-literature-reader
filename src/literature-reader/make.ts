@@ -19,7 +19,7 @@ export function namesOf(app: App, f: TFile): { name: string; also: string[] } {
   return slug(title) === slug(f.basename) ? { name: title, also: [f.basename, ...also] } : { name: f.basename, also: [title, ...also] };
 }
 
-interface Named { file?: string; aliases?: string[]; /** Links to notes it has to do with. */ related?: string[]; /** Properties that go in even if the template does not ask for them. */ keep?: string[]; /** What is known of a chapter. */ part?: Part }
+interface Named { file?: string; aliases?: string[]; /** Links to notes it has to do with. */ related?: string[]; /** Properties that go in even if the template does not ask for them. */ keep?: string[]; /** What is known of a chapter. */ part?: Part; /** Of a concept: the note of its chapter, as a link; the rest is still what `from` says. */ source?: string }
 export class Maker {
   private app: App;
   private prefs: () => Pick<Settings, 'kinds'>;
@@ -50,7 +50,7 @@ export class Maker {
     const there = this.exists(title) ?? this.exists(file);
     if (there && !await this.empty(there)) return { note: there, made: false };
     const of = kind.id === 'chapter' ? chapterProps(from && this.app.metadataCache.getFileCache(from)?.frontmatter, o.part ?? {}) : null;
-    const props = { ...known(kind, title, today(), from && this.origin(from), o.aliases, o.related), ...of?.props }, { text, why } = await this.filled(kind, props, [...ALWAYS, ...o.keep ?? []], of?.more);
+    const props = { ...known(kind, title, today(), from && { ...this.origin(from), ...(o.source ? { link: o.source } : {}) }, o.aliases, o.related), ...of?.props }, { text, why } = await this.filled(kind, props, [...ALWAYS, ...o.keep ?? []], of?.more);
     if (there) {
       let made = false;
       // Looked at again at the moment of writing: you may have begun to type.

@@ -3,6 +3,7 @@ import { findCallouts, findPassages, removeCallout, type Change, type IsPdf } fr
 import { parseLink, type PdfLink } from './pdf-link.ts';
 import { eolOf, fences, isBlank, linesOf, propertiesEnd, type Line } from './pdf-lines.ts';
 import { inert } from './inert.ts';
+import { targetsIn } from './note-props.ts';
 import { sameName } from './note-make.ts';
 import { endOfText, HEADING, insertAt, RULE, STORE, TOP } from './pdf-place.ts';
 
@@ -65,12 +66,12 @@ function opening(lines: Line[], eol: string): string {
 const LINK = /\[\[([^\][|]+)(?:\|([^\][]*))?\]\]/g;
 const last = (path: string): string => path.split('#')[0].split('/').pop()!;
 /** The headings of your text, by their words, and the line your text ends at. */
-interface Heading { at: number; level: number; text: string; links: string[] }
-function headings(lines: Line[]): { all: Heading[]; end: number; props: number } {
+interface Heading { at: number; level: number; text: string; links: string[]; /** The same links with their folders. */ to: string[] }
+export function headings(lines: Line[]): { all: Heading[]; end: number; props: number } {
   const props = propertiesEnd(lines), closed = fences(lines, props + 1), end = endOfText(lines, props, closed);
   const all = lines.flatMap((l, at) => {
     const m = at > props && at <= end && HEADING.test(l.text) && !closed.some(([a, b]) => at >= a && at <= b) ? /^ {0,3}(#{1,6})\s*(.*?)(?:\s+#+)?\s*$/.exec(l.text) : null;
-    return m ? [{ at, level: m[1].length, text: m[2].replace(LINK, (_, to: string, says?: string) => says ?? last(to)).replace(/\s+/g, ' ').trim(), links: [...m[2].matchAll(LINK)].map((x) => last(x[1])) }] : [];
+    return m ? [{ at, level: m[1].length, text: m[2].replace(LINK, (_, to: string, says?: string) => says ?? last(to)).replace(/\s+/g, ' ').trim(), links: [...m[2].matchAll(LINK)].map((x) => last(x[1])), to: targetsIn(m[2]) }] : [];
   });
   return { all, end, props };
 }

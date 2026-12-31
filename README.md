@@ -21,6 +21,8 @@ A short walk seems to help me restart a stuck problem. [[doe2024walking.pdf#page
 
 The arrow goes back to the passage. Your words go into the note beside the PDF, or else into the literature note's index, never among the passages. Marks are kept only in notes: delete a callout and its mark goes.
 
+At the bottom of a note, the page and the tags of a passage stand above its words. The setting *Page and tags above a highlight* turns this off; the pictures here show it off.
+
 ![Two passages are marked. The second gets the tag loading. Both stand under Highlights in the note, each with its page](images/mark.gif)
 
 The pen starts with three highlight types: *Idea*, *Important* and *Concept*. You can have up to nine.
@@ -36,6 +38,8 @@ The pen starts with three highlight types: *Idea*, *Important* and *Concept*. Yo
 
 For a chapter, turn its heading into a link, `## 3. [[immersion]]`, and click it. Choose *Chapter*, and the note opens with the author, year, source and tags of the book already filled in. The command *Chapter note* and a right-click on a chapter in the contents do the same.
 
+Once a chapter has a note, the concept notes under its heading come from it: their `source` is the chapter note, and the chapter note names them under `related`. *Link concept notes to their chapters* does this for notes you made earlier. It lists every change and writes nothing before you press the button. A concept note whose `source` is empty or leads elsewhere is left alone.
+
 ![In the note of a book, the heading of a chapter is pressed. Its own note opens with author, year, source and tags filled in](images/chapter.gif)
 
 ## Keys
@@ -47,6 +51,8 @@ For a chapter, turn its heading into a link, `## 3. [[immersion]]`, and click it
 | `Enter` | In those fields: add the mark |
 | `Cmd+Enter` | Add the mark, with a copy of the passage above your words |
 | `Shift+Enter` | New line in your words |
+| `[[` | In your words: a link. Selected words become its text |
+| `Cmd+B` `Cmd+I` `Cmd+K` | In your words: bold, italic, a web link |
 | `L` | Put only a link to the passage at your cursor |
 | `Q` | Correct which lines the author is quoting |
 | `S` | Make a note for a text the author quotes |
@@ -161,6 +167,7 @@ Reading, marking and searching send nothing, except looking up a word (below). T
 
 - The text and pages of a PDF or EPUB are never changed. A file you add is moved to a folder and name of its own, unless you keep it elsewhere in the vault or a canvas uses it.
 - It writes highlights, your words and index lines into notes, and creates literature notes and the notes you ask for.
+- It writes `source` in a concept note and `related` in the note of its chapter, when you make either of them or press the button of *Link concept notes to their chapters*.
 - *Find the reference* fills empty properties and may rename a note that was named by its title only.
 - It saves covers, pictures of boxes, scanned text and, if you set one, the bibliography. A citation style you download goes into `.pandoc/` in your vault.
 - It never writes inside a canvas.
