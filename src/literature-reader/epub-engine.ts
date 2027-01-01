@@ -117,7 +117,7 @@ export class Book implements Source {
       const o = this.outline[i];
       if (o.depth >= level) continue;
       level = o.depth;
-      const n = /^(?:chapter|ch\.?)\s+(\d{1,3}|[ivxlc]+)\b/i.exec(o.title)?.[1] ?? /^(\d{1,3})(?:[.:]\s|\s+(?=\p{Lu}))/u.exec(o.title)?.[1];
+      const roman = /^([IVXLC]+)\.\s+\S/.exec(o.title)?.[1], n = /^(?:chapter|ch\.?)\s+(\d{1,3}|[ivxlc]+)\b/i.exec(o.title)?.[1] ?? /^(\d{1,3})(?:[.:]\s|\s+(?=\p{Lu}))/u.exec(o.title)?.[1] ?? (roman && ROMAN.test(roman) ? roman : undefined);
       if (n) return `ch ${n}`;
       if (!level) break;
     }

@@ -84,6 +84,11 @@ test('without printed pages the label is the chapter, never a number that is pri
   assert.equal(b.paged, false); assert.equal(b.label(1, { item: 1, offset: 0 }).as, 'On Kings'); assert.match(b.label(2).text, /^\d+%$/);
   assert.match((await Book.open(epub({ files: { 'one.xhtml': page('<p>Text.</p>') }, nav: '' }))).label(1).as, /^at \d+%$/);
 });
+test('a chapter with a Roman number before its name is labelled by the number; an initial is no number', async () => {
+  const label = async (title: string): Promise<string> => (await Book.open(epub({ files: { 'one.xhtml': page('<p>Text.</p>') }, nav: `<li><a href="text/one.xhtml">${title}</a></li>` }))).label(1).as;
+  assert.equal(await label('XVI. On Form and Mechanical Efficiency'), 'ch XVI'); assert.equal(await label('I. The Ground'), 'ch I');
+  for (const t of ['C. Appendix', 'IIII. Odd', 'X the Unknown', 'Civil. Life']) assert.equal(await label(t), t);
+});
 test('two open books never share the name of a style: neither dresses the other', async () => {
   class Sheet { cssRules: any[] = []; replaceSync(): void {} insertRule(): void {} }
   const into: any = { defaultView: { CSSStyleSheet: Sheet }, adoptedStyleSheets: [] }, of = async (): Promise<string[]> => new BookStyles(await Book.open(epub()), into).of('OPS/text/one.xhtml', [], ['p { font-weight: bold }']);

@@ -1,9 +1,10 @@
 {
   "id": "literature-reader",
   "name": "Literature Reader",
-  "version": "0.7.1",
+  "version": "0.7.2",
   "minAppVersion": "1.16.0",
   "description": "Papers and books beside your notes: read PDFs and EPUBs, mark them in colour, and keep every reference in the note itself.",
   "author": "Aswinshankar Sivalingam",
+  "authorUrl": "https://raknah.github.io/entropic/",
   "isDesktopOnly": false
 }

@@ -2,7 +2,9 @@
 
 A reader for [Obsidian](https://obsidian.md) that puts a paper or a book, as a PDF or an EPUB, beside its note: what you mark is written into the note, in the same colour. When you write, your citations become a Word file or a PDF in the style you choose.
 
-![A sentence in a PDF is marked, two sentences are written about it, and both appear in the note beside the page, followed by the page number](images/comment.gif)
+**[See it in use](https://raknah.github.io/entropic/literature-reader.html)**: films of the whole way from a marked passage to an idea of your own, with two books.
+
+![A sentence in a book by William James is marked and two sentences are written about it. The passage and the reply appear in the note beside the book, with a link back to the chapter](images/comment.gif)
 
 ## What a mark becomes
 
@@ -21,9 +23,9 @@ A short walk seems to help me restart a stuck problem. [[doe2024walking.pdf#page
 
 The arrow goes back to the passage. Your words go into the note beside the PDF, or else into the literature note's index, never among the passages. Marks are kept only in notes: delete a callout and its mark goes.
 
-At the bottom of a note, the page and the tags of a passage stand above its words. The setting *Page and tags above a highlight* turns this off; the pictures here show it off.
+At the bottom of a note, the page and the tags of a passage stand above its words. The setting *Page and tags above a highlight* turns this off. Some pictures further down were made before this setting existed and show the old layout.
 
-![Two passages are marked. The second gets the tag loading. Both stand under Highlights in the note, each with its page](images/mark.gif)
+![Two passages in a book are marked. The first gets the tag analogy. Both stand under Highlights in the note of the book, each with its chapter](images/mark.gif)
 
 The pen starts with three highlight types: *Idea*, *Important* and *Concept*. You can have up to nine.
 
@@ -34,13 +36,13 @@ The pen starts with three highlight types: *Idea*, *Important* and *Concept*. Yo
 - **Your own notes** hold your words. A *concept* is what one author means, as you understand it. An *idea* is your own, started from the page of a tag.
 - **A chapter note** is for a chapter that deserves more than a heading in the literature note.
 
-![The page of the tag loading shows passages from two papers. A new idea is started from it and gets its first sentences](images/idea.gif)
+![The page of the tag analogy shows passages from a book on psychology and a book on biology. A new idea is started from it and gets its first sentences](images/idea.gif)
 
 For a chapter, turn its heading into a link, `## 3. [[immersion]]`, and click it. Choose *Chapter*, and the note opens with the author, year, source and tags of the book already filled in. The command *Chapter note* and a right-click on a chapter in the contents do the same.
 
 Once a chapter has a note, the concept notes under its heading come from it: their `source` is the chapter note, and the chapter note names them under `related`. *Link concept notes to their chapters* does this for notes you made earlier. It lists every change and writes nothing before you press the button. A concept note whose `source` is empty or leads elsewhere is left alone.
 
-![In the note of a book, the heading of a chapter is pressed. Its own note opens with author, year, source and tags filled in](images/chapter.gif)
+![In the note of a book, the heading of a chapter is pressed. Its own note opens with author, year and source filled in, and gets a first sentence with a link to the passage](images/chapter.gif)
 
 ## Keys
 
