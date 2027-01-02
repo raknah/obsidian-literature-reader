@@ -29,7 +29,7 @@ export class Pairs {
   refs(): NoteRef[] {
     const cache = this.app.metadataCache, list = (v: unknown): string[] => (Array.isArray(v) ? v : v === undefined || v === null ? [] : [v]).map(String);
     return this.app.vault.getMarkdownFiles().map((f) => {
-      const p: Record<string, unknown> = cache.getFileCache(f)?.frontmatter ?? {}, own = list(p.pdf).find(Boolean) ?? list(p.epub)[0];
+      const p: Record<string, unknown> = cache.getFileCache(f)?.frontmatter ?? {}, own = list(p.pdf).find(Boolean) ?? list(p.epub).find(Boolean) ?? list(p.tape)[0];
       return {
         path: f.path, pdf: own ? cache.getFirstLinkpathDest(getLinkpath(own.replace(/^\[\[|\]\]$/g, '').split('|')[0]), f.path)?.path ?? null : null,
         kinds: [...list(p.type), ...list(p.tags)].map((k) => k.replace(/^#/, '')), links: Object.keys(cache.resolvedLinks[f.path] ?? {}),

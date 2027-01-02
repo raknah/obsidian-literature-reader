@@ -1,8 +1,8 @@
 # Literature Reader
 
-A reader for [Obsidian](https://obsidian.md) that puts a paper or a book, as a PDF or an EPUB, beside its note: what you mark is written into the note, in the same colour. When you write, your citations become a Word file or a PDF in the style you choose.
+A reader for [Obsidian](https://obsidian.md) that puts a paper, a book or a recorded lecture beside its note: what you mark is written into the note, in the same colour. When you write, your citations become a Word file or a PDF in the style you choose.
 
-**[See it in use](https://raknah.github.io/entropic/literature-reader.html)**: films of the whole way from a marked passage to an idea of your own, with two books.
+**[See it in use](https://raknah.github.io/entropic/literature-reader.html)**: films of the whole way from a marked passage to an idea of your own, with two books. The [documentation](https://raknah.github.io/entropic/docs/reader-start.html) explains every part.
 
 ![A sentence in a book by William James is marked and two sentences are written about it. The passage and the reply appear in the note beside the book, with a link back to the chapter](images/comment.gif)
 
@@ -72,7 +72,7 @@ Your words are written in Obsidian's own editor, in live preview as in a note, w
 | `?` | Show the keys that work now, and hide them |
 | `Escape` | Close what is open |
 
-The faint ⌘ in the title bar of the page shows the same list when you point at it. `Cmd+/` opens it also while you write. On Windows and Linux, `Ctrl` takes the place of `Cmd`.
+[Recordings](#recordings) have a few keys of their own. The faint ⌘ in the title bar of the page shows the same list when you point at it. `Cmd+/` opens it also while you write. On Windows and Linux, `Ctrl` takes the place of `Cmd`.
 
 Three clicks take a sentence. For a long passage, click its start, then `Shift`-click its end. `Option`-drag boxes a figure or formula, which goes into the note as a picture.
 
@@ -86,7 +86,7 @@ A text the author quotes can have a note too. Select the reference and press `S`
 
 The line at the right is the whole document with your marks on it. The page number is the one printed on the page. Links in the text work, with a way back, and the place you stopped at is remembered.
 
-An **EPUB** runs on from chapter to chapter in the font of your notes. A passage from it says the printed page, `p 39`, if the book marks its pages, and otherwise the chapter, `ch 3`. Some books carry a list of the printed page numbers in their text, often after the contents; it is not shown. In a dark theme its drawings, charts and equations turn light on dark, and photographs stay as they are.
+An **EPUB** runs on from chapter to chapter in the font of the app. A passage from it says the printed page, `p 39`, if the book marks its pages, and otherwise the chapter, `ch 3`. Some books carry a list of the printed page numbers in their text, often after the contents; it is not shown. In a dark theme its drawings, charts and equations turn light on dark, and photographs stay as they are.
 
 **Reading options** open with `A` or the button with two letters at the top of the page. Every change shows at once, and your marks stay on their words.
 
@@ -98,7 +98,7 @@ An **EPUB** runs on from chapter to chapter in the font of your notes. A passage
 
 ![A DOI is pasted, the paper is found, and its note opens with title, authors, journal and date](images/add.gif)
 
-Press the button with the book and the plus. Choose a PDF or an EPUB, or type a title, author, DOI or ISBN. The plugin fills in the properties of the note and adds a book's cover. *Edit the reference* corrects it.
+Press the button with the book and the plus. Choose a PDF or an EPUB, or type a title, author, DOI or ISBN. Names of people you have notes on are offered while you type. The plugin fills in the properties of the note and adds a book's cover. *Edit the reference* corrects it.
 
 ![An EPUB is dropped on the window. Its note opens with title, author, year and cover beside the book, and a sentence marked in the book appears in the note with its page](images/book.gif)
 
@@ -115,7 +115,7 @@ New notes go to `References` and `References/Books`, files to `References/PDFs` 
 
 Write in a note and cite with links to your literature notes. The command *Export article*, also in the menu of the note, makes a **Word file or a PDF** of it, with the citations and the list of references set. Your note is only read.
 
-- **It needs [Pandoc](https://pandoc.org)**, a free program, on your computer (on a Mac: `brew install pandoc`). It is not part of this plugin, and without it the window says so.
+- **It needs [Pandoc](https://pandoc.org)**, a free program, on your computer (on a Mac: `brew install pandoc`, on Windows: `winget install JohnMacFarlane.Pandoc`, on Linux: the package `pandoc`). It is not part of this plugin, and without it the window says so.
 - **The window shows a piece of your own text** in the style you are on. Press *Style* to search by journal, publisher or name. Styles on your computer come first; one marked *Downloads* is fetched from the public collection at zotero.org when you take it.
 - **References** says how many are cited and which are not complete, and lets you mend them there. You can export without that.
 
@@ -133,11 +133,33 @@ Type `[@` and a name, a word of the title or the year, and `Enter` puts in the l
 
 ![A scanned page is recognised, and a sentence on it can then be selected and marked](images/scan.gif)
 
-A scan is a PDF whose pages are photographs. When at least a fifth of the pages has no text, the reader offers **Recognise text**. It needs [Tesseract](https://github.com/tesseract-ocr/tesseract) on your computer (on a Mac: `brew install tesseract`). English is the default; other languages are a setting, once Tesseract has them. What was read is kept beside the PDF in a `.text.json` file.
+A scan is a PDF whose pages are photographs. When at least a fifth of the pages has no text, the reader offers **Recognise text**. It needs [Tesseract](https://github.com/tesseract-ocr/tesseract) on your computer (on a Mac: `brew install tesseract`, on Windows: `winget install tesseract-ocr.tesseract`, on Linux: the package `tesseract-ocr` or `tesseract`). English is the default; other languages are a setting, once Tesseract has them. What was read is kept beside the PDF in a `.text.json` file.
+
+## Recordings
+
+Add a sound file as you add a book. Your computer writes down what is said, and the words stand under the player. You mark them like a passage in a book. In the note, the passage has its time, `41:07`, and the arrow goes back to that second.
+
+- **Listen**: `Space` plays and pauses, `←` and `→` go five seconds, `,` and `.` change the speed. A click on a line goes to the beginning of its sentence.
+- **Mark what you just heard** with `H`, then the number of a highlight type.
+- **Correct a word** with `E`. Suggestions come from your notes, from the recording and from the languages you choose in the settings. The same mistake can be corrected everywhere at once. The transcript itself stays as it was made.
+- **Noise**: a second version of the sound has the voice apart from the noise, and a slider goes from one to the other.
+- **A lecture on YouTube**: paste its link, and you get a note with title, speaker and link. The video is not downloaded.
+
+What writes it down depends on your computer:
+
+- **A Mac with Apple silicon and macOS 26**: a small program that uses the speech recognition of macOS. Paste this into Terminal. Its code is at [literature-reader-recordings](https://github.com/raknah/literature-reader-recordings).
+
+  ```bash
+  curl -fsSL https://raw.githubusercontent.com/raknah/literature-reader-recordings/main/install.sh | sh
+  ```
+
+- **Any other computer**: [ffmpeg](https://ffmpeg.org), [whisper.cpp](https://github.com/ggml-org/whisper.cpp) and a model for it. The steps are in the [documentation](https://raknah.github.io/entropic/docs/reader-recordings.html#needs). This has not been tried on Windows, on Linux or on an older Mac.
+
+More about recordings is there too, and under [Correcting a transcript](https://raknah.github.io/entropic/docs/reader-transcript.html).
 
 ## On the phone
 
-You can add books and papers. *Start reading* opens a PDF in Obsidian's own viewer, and an EPUB in the reader. **Marking works on the computer only.** This has not yet been tried on a real phone.
+You can add books and papers. *Start reading* opens a PDF in Obsidian's own viewer, and an EPUB in the reader. **Papers and books are marked on the computer only.** Recordings can be played and marked on the phone too. One you add there is written down when Obsidian is next open on your computer. None of this has been tried on a real phone.
 
 <img src="images/phone.webp" width="300" alt="A chapter of a book on an iPhone, with a sentence that was marked on the computer">
 
@@ -146,7 +168,9 @@ The picture comes from an iPhone simulator, where the buttons at the top and bot
 ## Limits
 
 - **Turn PDF++ off** while this plugin is on. Highlights you made with PDF++ keep working.
-- **Tried only on a Mac, by one person.** Windows and Linux have not been tried. The plugin does not look for Tesseract or Pandoc where Windows installs them, so scans and *Export article* do not work there yet.
+- **Tried only on a Mac, by one person.** Windows, Linux and Android have not been tried. The plugin looks for Tesseract, Pandoc and whisper.cpp where Windows and Linux put them. Pictures may be missing from an article exported on Windows.
+- **Recordings are written down in English only.** Names and rare words are often wrong.
+- **With Obsidian Sync**, turn on *Sync all other types*, or transcripts do not reach your other devices.
 - **No handwriting recognition.** You can still box handwriting as a picture.
 - **Quoted text is guessed** from the layout. It can be wrong in tables, forms and lists, and in scans it is not told apart. `Q` corrects it.
 - **PDFs inside notes and canvases, and PDFs with a password**, open in Obsidian's own viewer. An EPUB inside a note or canvas shows only its name.
@@ -157,22 +181,25 @@ The picture comes from an iPhone simulator, where the buttons at the top and bot
 
 ## What goes online
 
-Reading, marking and searching send nothing, except looking up a word (below). There is no account, no telemetry and no server of the author's. PDFs and EPUBs are never uploaded, and an EPUB loads nothing from the web.
+Reading, listening, marking and searching send nothing, except looking up a word (below). There is no account, no telemetry and no server of the author's. PDFs, EPUBs and recordings are never uploaded, and an EPUB loads nothing from the web. Recordings are written down on your computer.
 
 **References.** When you add a PDF that has no note yet, or an EPUB, identifiers from its first twelve pages (DOI, ISBN, arXiv number), and the ISBN an EPUB carries, are sent **without a further press**. The setting *Find the reference of a new file* turns this off. When you search for a work, your search words are sent; at first these may come from the file's name, properties or first page. The services are doi.org and the registry it forwards to, PubMed, Crossref, Open Library (also for covers) and Wikipedia. A web link in a PDF or EPUB opens in your browser when you click it.
 
+**YouTube.** When you paste the link of a video, its address is sent to youtube.com, which answers with the title and the channel. The video opens in your browser only when you press the button.
+
 **Citation styles.** When you press *Style* in *Export article*, the list of all styles is fetched from zotero.org. When you take one that is not on your computer, its name is sent, and the style is downloaded. *Find it*, beside a reference that is not complete, searches the services above with the author and year of its key, **as soon as you press it**. Your article is never sent.
 
-**Words, only with Custom SRS.** Selecting one to three words looks them up **as soon as you select them**, unless you already have a note for them. The words, never the sentence, go to Wiktionary, and to Wikipedia if Wiktionary has no answer. If Custom SRS's dictionary helper is installed, the Mac's own dictionary is asked first. The setting *Meanings of words* changes this to only when you ask, or never, and Custom SRS has a switch for each source. *Other dictionaries* opens onelook.com with the words in your browser, only when you press it.
+**Words, only with Custom SRS.** Selecting one to three words looks them up **as soon as you select them**, unless you already have a note for them. The words, never the sentence, go to Wiktionary, and to Wikipedia if Wiktionary has no answer. On a Mac, Custom SRS asks the Mac's own dictionary first. The setting *Meanings of words* changes this to only when you ask, or never, and Custom SRS has a switch for each source. *Other dictionaries* opens onelook.com with the words in your browser, only when you press it.
 
-**Outside your vault.** A file you pick or drop is copied in. Tesseract and Pandoc, if installed, are run on your computer. Pandoc works on a copy of your article in a temporary folder, which is deleted afterwards. The file it makes goes where you say. Styles are looked for in Pandoc's folders and in `Zotero/styles` in your home folder. The clipboard is written to, never read.
+**Outside your vault.** A file you pick or drop is copied in. The plugin starts other programs on your computer, and installs none: `tesseract` for scans, `pandoc` for articles, and for recordings `reader-tape` (the small program above) or `ffmpeg` and `whisper-cli`. They are looked for where your system installs programs. Those for recordings, and the model, are also looked for in the folder `Literature Reader` in `~/Library/Application Support`, `%LOCALAPPDATA%` or, on Linux, `~/.local/share/literature-reader`. A recording is read where it lies and worked on in a temporary folder, which is deleted afterwards. For suggestions while you correct a transcript, the spelling of macOS is asked through `osascript`, which is part of macOS, and the dictionaries of LibreOffice and Hunspell are read. Pandoc works on a copy of your article in a temporary folder, which is deleted afterwards. The file it makes goes where you say. Styles are looked for in Pandoc's folders and in `Zotero/styles` in your home folder. The clipboard is written to when you copy, and when something you marked could not be put in a note. It is read only when you choose *Paste picture as cover*.
 
 ## What it does to your files
 
-- The text and pages of a PDF or EPUB are never changed. A file you add is moved to a folder and name of its own, unless you keep it elsewhere in the vault or a canvas uses it.
+- The text and pages of a PDF or EPUB are never changed. A file you add is moved to a folder and name of its own, unless you keep it elsewhere in the vault or a canvas uses it. A sound file you add from your computer stays where it is.
 - It writes highlights, your words and index lines into notes, and creates literature notes and the notes you ask for.
 - It writes `source` in a concept note and `related` in the note of its chapter, when you make either of them or press the button of *Link concept notes to their chapters*.
 - *Find the reference* fills empty properties and may rename a note that was named by its title only.
+- It saves the sound and the transcript of a recording in `References/recordings`, and your corrections in a file beside them, one for each device.
 - It saves covers, pictures of boxes, scanned text and, if you set one, the bibliography. A citation style you download goes into `.pandoc/` in your vault.
 - It never writes inside a canvas.
 

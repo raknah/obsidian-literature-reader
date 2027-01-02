@@ -66,6 +66,8 @@ export function vault(files: Record<string, string>) {
       create: async (p: string, text: string) => { if (all.has(p)) throw new Error('File already exists.'); const file = new TFile(p); all.set(p, { file, text }); app.fire('changed', file); return file; },
       createFolder: async () => {}, readBinary: async (f: TFile) => entry(f).bytes ?? new ArrayBuffer(1),
       createBinary: async (p: string, d: ArrayBuffer) => { if (all.has(p)) throw new Error('File already exists.'); const file = new TFile(p); file.stat.size = d.byteLength; all.set(p, { file, text: `${d.byteLength} bytes`, bytes: d }); made.push(p); return file; },
+      appendBinary: async (f: TFile, d: ArrayBuffer) => { const e = entry(f), a = new Uint8Array(e.bytes!.byteLength + d.byteLength); a.set(new Uint8Array(e.bytes!)); a.set(new Uint8Array(d), e.bytes!.byteLength); e.bytes = a.buffer; f.stat.size = a.length; e.text = `${a.length} bytes`; },
+      delete: async (f: TFile) => { all.delete(f.path); },
       adapter: { exists: async (p: string) => all.has(p) },
       rename: (f: TFile, to: string) => { const e = entry(f); all.delete(f.path); const old = f.path; const { stat } = f; Object.assign(f, new TFile(to), { stat }); all.set(to, e); app.fire('rename', f, old); },
     },

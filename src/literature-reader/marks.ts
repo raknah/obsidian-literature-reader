@@ -93,7 +93,7 @@ async function place(doc: Doc, found: Found, link: PdfLink): Promise<Pick<Highli
   if (!link.range) return lost;
   const near = new Map<number, TextItem[]>();
   for (const p of [link.page, link.page + 1, link.page - 1]) if (p > 0 && p <= doc.pages) near.set(p, await doc.items(p).catch(() => []));
-  const at = locate(found.quote, link.page, link.range, (p) => near.get(p) ?? null);
+  const at = doc.locate ? doc.locate(found.quote, link.page, link.range, found.links.length > 1) : locate(found.quote, link.page, link.range, (p) => near.get(p) ?? null);
   if (!at) return lost;
   const items = near.get(at.page)!, a = items[at.range.from.item], b = items[at.range.to.item] ?? a, h = (await doc.size(at.page)).h;
   return { page: at.page, range: at.range, y: down(doc, a, at.range.from.offset) / h, len: Math.max(a.h, down(doc, b, at.range.to.offset) + b.h - down(doc, a, at.range.from.offset)) / h, lost: false };

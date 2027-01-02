@@ -2,12 +2,13 @@
  * Export article: the note you are in becomes a Word file or a PDF, its citations set in a style you choose by looking.
  * The window is drawn in docs/design/export-article-2026-12-28. Your note is only read.
  */
-import { debounce, getLinkpath, Modal, normalizePath, Notice, sanitizeHTMLToDom, Scope, setIcon, type App, type FileSystemAdapter, type TFile } from 'obsidian';
+import { debounce, getLinkpath, Modal, normalizePath, Notice, Platform, sanitizeHTMLToDom, Scope, setIcon, type App, type FileSystemAdapter, type TFile } from 'obsidian';
 import { prepare, problems, sample, type Article, type Problem } from '../core/article.ts';
 import { matching, type Style } from '../core/csl.ts';
 import { SOURCE } from '../core/pdf-link.ts';
 import type { Csl } from '../core/reference.ts';
 import { files, paths, system } from '../shared/node.ts';
+import { onThis, installLine, showThere } from '../shared/programs.ts';
 import type { Adding } from './add.ts';
 import type { Bibliography } from './bibliography.ts';
 import type { Library } from './library.ts';
@@ -18,7 +19,7 @@ import type { NoteWriter } from './write.ts';
 interface Electron { shell: { openPath(p: string): Promise<string>; showItemInFolder(p: string): void }; remote: { getCurrentWindow(): object; dialog: { showSaveDialog(w: object, o: object): Promise<{ canceled: boolean; filePath?: string }> } } }
 declare const require: (n: 'electron') => Electron;
 
-/** What is remembered from one export to the next. The folder is one of this Mac; where it is not, Documents. */
+/** What is remembered from one export to the next. The folder is one of this computer; where it is not, Documents. */
 export interface Exported { style?: string; file?: Kind; folder?: string }
 export interface Gathered { article: Article; refs: Csl[]; problems: Problem[]; sample: string; noteOf(key: string): TFile | null }
 
@@ -60,11 +61,11 @@ export interface ExportOptions {
   /** Calls back when a note has changed. Gives back what ends it. */
   watch(changed: () => void): () => void;
   fix(p: Problem, note: TFile | null): void;
-  /** The Mac's own window. Null: you closed it. */
+  /** The system's own window. Null: you closed it. */
   ask(name: string, kind: Kind, folder?: string): Promise<string | null>;
   done(path: string, left: string[]): void;
 }
-const FILES: [Kind, string][] = [['docx', 'Word'], ['pdf', 'PDF']], INSTALL = 'brew install pandoc';
+const FILES: [Kind, string][] = [['docx', 'Word'], ['pdf', 'PDF']];
 /** How long an arrow key rests on a style before it is set, and how many of ten thousand are listed. */
 const PAUSE = 120, SHOWN = 60;
 const reason = (e: unknown): string => (e as Error).message;
@@ -107,10 +108,12 @@ export class ExportWindow extends Modal {
     this.rows(); void this.set(this.style); void this.printed();
   }
   private none(): void {
-    const el = this.contentEl; el.empty();
-    el.createEl('p', { cls: 'pdfr-tells', text: 'Pandoc makes the file, and it is not on this Mac yet. It is free. Install it with this line in Terminal, or from pandoc.org.' });
-    const line = el.createDiv({ cls: 'pdfr-install' }); line.createSpan({ text: INSTALL });
-    const copy = line.createEl('button', { text: 'Copy' }); copy.addEventListener('click', () => { void navigator.clipboard.writeText(INSTALL).then(() => copy.setText('Copied')); });
+    const el = this.contentEl, line = installLine('pandoc'); el.empty();
+    el.createEl('p', { cls: 'pdfr-tells', text: `Pandoc makes the file, and it is not ${onThis()} yet. It is free. Install it ${line ? 'with this line in Terminal' : 'with your package manager'}, or from pandoc.org.` });
+    if (line) {
+      const row = el.createDiv({ cls: 'pdfr-install' }); row.createSpan({ text: line });
+      const copy = row.createEl('button', { text: 'Copy' }); copy.addEventListener('click', () => { void navigator.clipboard.writeText(line).then(() => copy.setText('Copied')); });
+    }
     el.createDiv({ cls: 'pdfr-foot' }).createEl('button', { cls: 'mod-cta', text: 'Look again' }).addEventListener('click', () => void this.start());
   }
   /** A note has changed: a reference may be complete now. */
@@ -127,7 +130,7 @@ export class ExportWindow extends Modal {
 
   private turn = 0;
   private timer = 0;
-  /** The sample in this style. One that is not on this Mac only dims what is there. */
+  /** The sample in this style. One that is not here only dims what is there. */
   private async set(s: Style): Promise<void> {
     const mine = ++this.turn, { sheet } = this;
     if (!this.here.some((h) => h.id === s.id)) { sheet.addClass('is-waiting'); return; }
@@ -190,7 +193,7 @@ export class ExportWindow extends Modal {
       if (to) {
         if (this.open_) this.rows();
         await this.o.set.write(now.article, now.refs, style.id, this.o.breaks, file, to);
-        this.o.keep({ style: style.id, file, folder: to.slice(0, to.lastIndexOf('/')) || '/' });
+        this.o.keep({ style: style.id, file, folder: apart(to)[0] });
         this.close(); this.o.done(to, now.article.left);
         return;
       }
@@ -210,7 +213,7 @@ export class ExportWindow extends Modal {
     const back = (): void => { this.leave(); this.rows(); this.soon(this.style); void this.printed(); this.body.querySelector<HTMLElement>('.pdfr-style')?.focus(); };
     const mark = (): void => { list.querySelectorAll('button').forEach((x, i) => { x.toggleClass('is-at', i === at); x.setAttr('aria-selected', String(i === at)); if (i === at) x.scrollIntoView({ block: 'nearest' }); }); if (shown[at]) this.soon(shown[at]); };
     const draw = (): void => {
-      // What is on this Mac comes first.
+      // What is here comes first.
       const hits = matching(all, f.value); shown = [...hits.filter((s) => here.has(s.id)), ...hits.filter((s) => !here.has(s.id))].slice(0, SHOWN); at = Math.max(0, Math.min(at, shown.length - 1)); list.empty();
       shown.forEach((s, i) => {
         const r = list.createEl('button', { attr: { role: 'option', tabindex: '-1' } }); r.createSpan({ text: s.title }); if (!here.has(s.id)) r.createEl('small', { text: 'Downloads' });
@@ -237,18 +240,23 @@ export class ExportWindow extends Modal {
     });
     draw(); f.focus();
     const mine = this.keys, came = (): void => { if (this.open_ && this.keys === mine && !taking) draw(); };
-    this.o.set.list().then((more) => { all = [...this.here, ...more.filter((s) => !here.has(s.id))]; came(); }, () => { say = 'The other styles cannot be reached. These are on this Mac.'; came(); });
+    this.o.set.list().then((more) => { all = [...this.here, ...more.filter((s) => !here.has(s.id))]; came(); }, () => { say = `The other styles cannot be reached. These are ${onThis()}.`; came(); });
   }
 }
 
+/** The folder and the name of a file you chose. The top of a disk keeps its slash: without it, `C:` is another folder. */
+function apart(path: string): [string, string] {
+  const at = Math.max(path.lastIndexOf('/'), Platform.isWin ? path.lastIndexOf('\\') : -1), folder = path.slice(0, at);
+  return [!folder || /^[a-z]:$/i.test(folder) ? path.slice(0, at + 1) : folder, path.slice(at + 1)];
+}
 /** The notice afterwards. */
 export function said(path: string, left: string[], open: () => void, show: () => void): DocumentFragment {
-  const parts = path.split('/'), name = parts.pop()!;
+  const [folder, name] = apart(path);
   return createFragment((f) => {
     const el = f.createDiv({ cls: 'pdfr-exported' });
-    el.createEl('b', { text: 'Exported' }); el.createEl('small', { text: `${name}, in ${parts.pop() || '/'}` });
+    el.createEl('b', { text: 'Exported' }); el.createEl('small', { text: `${name}, in ${apart(folder)[1] || folder}` });
     if (left.length) el.createEl('small', { text: `Left out: ${[...new Set(left)].join(', ')}` });
-    const b = el.createDiv(); b.createEl('button', { text: 'Open' }).addEventListener('click', open); b.createEl('button', { text: 'Show in Finder' }).addEventListener('click', show);
+    const b = el.createDiv(); b.createEl('button', { text: 'Open' }).addEventListener('click', open); b.createEl('button', { text: showThere() }).addEventListener('click', show);
   });
 }
 

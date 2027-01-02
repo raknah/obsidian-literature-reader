@@ -200,9 +200,11 @@ export function citation(c: Csl): string {
 /** A name as a link to its note. */
 export const link = (n: Name): string => `[[${spoken(n).replace(/[\\/:*?"<>|#^[\]]+/g, ' ').replace(/\s+/g, ' ').trim()}]]`;
 const isBook = (c: Csl): boolean => c.type === 'book';
+/** A lecture you have as a recording. */
+export const isTalk = (c: Csl): boolean => c.type === 'speech';
 
 /** Its file in the vault, and the property that leads there. */
-export interface Filed { as: 'pdf' | 'epub'; link: string }
+export interface Filed { as: 'pdf' | 'epub' | 'tape'; link: string }
 
 /** The properties of a literature note, in the order of your. Known and empty ones you fill in yourself are there; what is not known is left out. */
 export function properties(c: Csl, key: string, today: string, o: { file?: Filed; cover?: string }): Props {
@@ -222,6 +224,16 @@ export function bookProperties(c: Csl, key: string, today: string, o: { cover?: 
     title: c.title, aliases: [`@${key}`, ...(o.name && letters(o.name) !== letters(c.title) ? [c.title] : [])], 'author(s)': c.author?.length ? c.author.map(link) : null, published: yearOf(c), type: ['[[books]]'], publisher: c.publisher ?? null, id: key,
     ...some<Props>({ ISBN: c.ISBN, DOI: c.DOI, edition: c.edition, volume: c.volume, 'publisher-place': c['publisher-place'], translator: c.translator, editor: c.editor }),
     tags: ['literature'], related: null, links: null, rating: null, 'reading-status': null, created: today, cover: o.cover ?? null, ...(o.file ? { [o.file.as]: `[[${o.file.link}]]` } : {}),
+  };
+}
+
+/** A recording of a lecture: as your lecture notes are, with what makes it citable. Named by its title, like a book. */
+export function talkProperties(c: Csl, key: string, today: string, o: { file?: Filed; name?: string } = {}): Props {
+  return {
+    title: c.title, aliases: [`@${key}`, ...(o.name && letters(o.name) !== letters(c.title) ? [c.title] : [])], 'author(s)': c.author?.length ? c.author.map(link) : null, year: yearOf(c) ?? null, type: ['[[lectures]]'], id: key,
+    // As your own lecture notes have it: where it is from, and its address.
+    ...(c.publisher ? { source: link({ literal: c.publisher }) } : {}), ...(c.URL ? { url: c.URL } : {}),
+    tags: null, related: null, links: null, created: today, status: null, ...(o.file ? { [o.file.as]: `[[${o.file.link}]]` } : {}),
   };
 }
 
@@ -251,11 +263,12 @@ const KEPT = ['title-short', 'page', 'URL', 'DOI', 'container-title', 'volume', 
 export function cslOf(p: Props): Csl | null {
   const id = text(p.id), title = text(p.title);
   if (!id || !title) return null;
-  const kind = text(p.type).replace(/^\[\[|\]\]$/g, ''), type = kind === 'books' ? 'book' : typeOf(kind);
+  const kind = text(p.type).replace(/^\[\[|\]\]$/g, ''), type = kind === 'books' ? 'book' : kind === 'lectures' ? 'speech' : typeOf(kind);
   const linked = (Array.isArray(p['author(s)']) ? p['author(s)'] : [p['author(s)']]).map((a) => text(a).replace(/^\[\[|\]\]$/g, '')).filter(Boolean).map((a) => a.split('|').at(-1)!.split('/').at(-1)!);
   const author = Array.isArray(p.author) && p.author.some((a) => a && typeof a === 'object') ? authorsOf(p.author) : typed(linked.join('\n'));
   const parts = (p.issued as Dated | undefined)?.['date-parts']?.[0], when = parts ? dated(parts) : dated([year(text(p.issued) || text(p.published) || text(p.year))]);
-  const rest = Object.fromEntries(KEPT.map((k) => [k, p[k]]));
+  const rest: Props = Object.fromEntries(KEPT.map((k) => [k, p[k]]));
+  if (type === 'speech') { rest.URL ??= /https?:\/\/[^\s)\]>"']+/.exec(text(p.url))?.[0]; rest.publisher ??= /^\[\[(?:[^|\]]*\|)?([^\]]+)\]\]$/.exec(text(p.source))?.[1]; }
   return { ...some({ id, type, title, issued: when, ...rest, ...(type.startsWith('article') ? { issue: p.issue ?? p.number } : { number: p.number }), author }) } as Csl;
 }
 
@@ -269,8 +282,13 @@ export function keyed(p: Props): Csl | null {
 export function change(p: Props, was: Csl, now: Csl): Props {
   const out: Props = {}, same = (a: unknown, b: unknown): boolean => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
   for (const k of ['title', 'container-title', 'volume', 'page', 'publisher', 'publisher-place', 'edition', 'language', 'DOI', 'ISBN', 'URL', 'abstract'] as const) if (!same(was[k], now[k])) out[k] = now[k] ?? null;
+  // A lecture has these two under the names of your own notes.
+  if (isTalk(was) && isTalk(now)) {
+    if ('URL' in out && !('URL' in p)) { out.url = out.URL; delete out.URL; }
+    if ('publisher' in out && !('publisher' in p)) { out.source = now.publisher ? link({ literal: now.publisher }) : null; delete out.publisher; }
+  }
   if (!same(was.issue, now.issue)) out['issue' in p ? 'issue' : 'number'] = now.issue ?? null;
-  if (was.type !== now.type) out.type = isBook(now) ? ['[[books]]'] : now.type;
+  if (was.type !== now.type) out.type = isBook(now) ? ['[[books]]'] : isTalk(now) ? ['[[lectures]]'] : now.type;
   if (!same(was.issued, now.issued)) {
     out.issued = now.issued ?? null;
     // `year` may be the year the work first appeared: then it is not the year of this printing, and stays.

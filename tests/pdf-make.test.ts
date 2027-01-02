@@ -3,7 +3,7 @@ import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Kind } from '../src/core/note-make.ts';
 import { adapter, notices } from './adapter.ts';
-import { reset, rest } from './literature-reader.ts';
+import { quiet, reset, rest } from './literature-reader.ts';
 import { HIS_KINDS as DEFAULT_KINDS, his, vault } from './pdf-vault.ts';
 
 const { Maker } = adapter<any>('src/literature-reader/make.ts'), Reader = adapter<any>('src/literature-reader/main.ts').default, { ReaderSettings } = adapter<any>('src/literature-reader/settings.ts');
@@ -55,6 +55,15 @@ test('another command in the template, or no template: title, type and created, 
   assert.equal(s.text(one.note.path), `---\ntitle: one\ntype:\n  - "[[tags]]"\ncreated: ${day()}\n---\n`); assert.equal(s.text(two.note.path), `---\ntitle: two\ntype:\n  - "[[entities]]"\ncreated: ${day()}\n---\n`);
   assert.equal(notices.length, 2); assert.match(notices[0], /note-tag/); assert.match(notices[1], /note-entity/);
 });
+test('a template that cannot be used: you are told what is in the note, and it is that', async () => {
+  // A kind of your that has a type; the same without one, as every kind made in the settings is; and one that keeps its link.
+  const keys = (t: string) => [...t.matchAll(/^([\w()]+):/gm)].map((m) => m[1]);
+  for (const [type, keep, says, there] of [['[[tags]]', undefined, 'title, type and created only', ['title', 'type', 'created']], ['', undefined, 'title and created only', ['title', 'created']], ['', ['related'], 'title, created and its link only', ['title', 'created', 'related']]] as const) {
+    notices.length = 0; const s = start({}), kind = { ...s.kind('tag'), type, template: `${T}/gone` }, r = await s.maker.make(kind, 'one', s.lit, keep ? { keep: [...keep] } : {});
+    assert.deepEqual(keys(s.text(r.note.path)!), there); assert.equal(notices[0], `There is no template ${T}/gone. one has ${says}.`);
+  }
+  notices.length = 0; const s = start({ 'x/two.md': '' }); await s.maker.make({ ...s.kind('tag'), type: '', template: `${T}/gone` }, 'two', s.lit); assert.equal(s.text('x/two.md'), `---\ntitle: two\ncreated: ${day()}\n---\n`); assert.match(notices[0], / two has title and created only\.$/);
+});
 test('a kind without a template or folder says so on purpose: no message, at the top of the vault', async () => {
   const own = { ...DEFAULT_KINDS[0], folder: '', template: '' }, s = start({}, [own]), r = await s.maker.make(own, 'x', null);
   assert.equal(r.note.path, 'x.md'); assert.deepEqual(notices, []); assert.equal(s.folders.size, 0);
@@ -79,7 +88,7 @@ function settings() {
   const app = vault({ [`${T}/note-tag.md`]: TAG, 'a.pdf': '' }), saved: any[] = [];
   app.viewRegistry = { unregisterExtensions() {}, registerExtensions() {} }; app.plugins.enabledPlugins = new Set(); app.workspace.openLinkText = async () => {};
   const p = new Reader(app); p.data = his(); p.saveData = async (d: any) => { saved.push(JSON.parse(JSON.stringify(d))); }; p.wire(); p.scans.tesseract = async () => null;
-  const tab = new ReaderSettings(app, p); tab.update();
+  const tab = new ReaderSettings(app, quiet(p)); tab.update();
   const field = (label: string) => { const f = tab.containerEl.all().find((e: any) => e.attrs['aria-label'] === label); if (!f) throw new Error(`no ${label}`); return f; };
   const put = async (label: string, v: string) => { const f = field(label); f.value = v; f.fire('change'); await rest(5); };
   return { p, tab, field, put, saved };
@@ -92,6 +101,14 @@ test('settings: name, folder and template of a kind are changed on leaving the f
 test('settings: a name that is taken goes back; a template that is not there is kept, and you are told', async () => {
   const s = settings(); await s.put('Name of kind 2', 'tag'); assert.equal(s.field('Name of kind 2').value, 'Idea'); assert.equal(s.saved.length, 0); assert.equal(notices.length, 1);
   await s.put('Template of Idea', 'x/none.md'); assert.equal(s.p.prefs().kinds[1].template, 'x/none.md'); assert.match(notices[1], /x\/none\.md/);
+});
+test('settings: what a note gets without a template is what it gets', async () => {
+  // No template: all that is known. One that is not there, or asks for more than the date: see the test of the notices above.
+  const own = { ...DEFAULT_KINDS[1], template: '' }, m = start({}, [own]), t = m.text((await m.maker.make(own, 'x', m.lit)).note.path)!; for (const k of ['title', 'created', 'author(s)', 'year', 'source']) assert.ok(t.includes(`\n${k}:`), k);
+  const s = settings(), about = () => s.tab.getSettingDefinitions().find((g: any) => g.heading === 'New notes').items[0].desc;
+  assert.match(about(), /Without a template, a note gets all that is known/); assert.match(about(), /only its title, type and created/);
+  s.p.data.settings = { ...s.p.data.settings, kinds: plain(DEFAULT_KINDS).map((k: any) => ({ ...k, type: '' })) }; assert.match(about(), /only its title and created/); assert.doesNotMatch(about(), /type/);
+  s.tab.update(); await s.put('Template of Idea', 'x/none.md'); assert.equal(notices.at(-1), 'There is no note x/none.md. Until there is, a new Idea gets its title and created only.');
 });
 test('settings: a kind is added and taken away again; your six stay', async () => {
   const s = settings(), add = async () => { await s.tab.containerEl.button('Add a kind').press(); await rest(5); };

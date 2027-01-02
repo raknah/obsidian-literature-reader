@@ -39,7 +39,7 @@ export class Chapters {
     if (f.extension !== 'md') return false;
     return this.host.library.holds(f.path) || ((this.names(f) || Object.keys(this.app.metadataCache.resolvedLinks[f.path] ?? {}).some((p) => SOURCE.test(p))) && !!this.host.pairs.pdfOf(f));
   }
-  private names(f: TFile): boolean { const p = this.app.metadataCache.getFileCache(f)?.frontmatter; return !!p?.pdf || !!p?.epub; }
+  private names(f: TFile): boolean { const p = this.app.metadataCache.getFileCache(f)?.frontmatter; return !!p?.pdf || !!p?.epub || !!p?.tape; }
   private dest(link: string, from: TFile): TFile | null {
     const path = targetOf(link), f = path ? this.app.metadataCache.getFirstLinkpathDest(getLinkpath(path), from.path) : null;
     return f?.extension === 'md' ? f : null;

@@ -5,7 +5,8 @@ import { FILE, headingLists, LOOK } from '../core/heading-lists.ts';
 import type { Found } from '../core/pdf-callout.ts';
 import { colourOf } from '../core/pdf-colors.ts';
 import { along, firstNames, isPdfHeading, passages, workOf, type Work } from '../core/pdf-head.ts';
-import { formatLink, SOURCE } from '../core/pdf-link.ts';
+import { formatLink, isTape, SOURCE } from '../core/pdf-link.ts';
+import { videoIn, videoShared, type Video } from '../core/youtube.ts';
 import type { Adding } from './add.ts';
 import type { Library } from './library.ts';
 import type { Reading, Saved } from './main.ts';
@@ -15,7 +16,7 @@ import { Tidy } from './properties.ts';
 import type { Settings } from './settings.ts';
 import type { Sitting } from './sitting.ts';
 
-export interface HeadHost { data: Saved; prefs(): Settings; library: Library; pairs: Pairs; marks: Marks; sitting: Pick<Sitting, 'lack' | 'open'>; adding: Pick<Adding, 'pickFor'>; remember(): void }
+export interface HeadHost { data: Saved; prefs(): Settings; library: Library; pairs: Pairs; marks: Marks; sitting: Pick<Sitting, 'lack' | 'open'>; adding: Pick<Adding, 'pickFor' | 'video'>; remember(): void }
 /** Obsidian's block of properties; it is not documented. */
 interface Properties { containerEl: HTMLElement; collapsed: boolean; setCollapse(on: boolean, animate?: boolean): void }
 type NoteView = MarkdownView & { metadataEditor?: Properties; onMarkdownFold?(): void };
@@ -40,6 +41,7 @@ export class Heads {
     for (const v of this.drawn.keys()) if (!views.includes(v)) this.away(v);
     for (const v of views) {
       const note = v.file!, work = this.host.prefs().head ? this.work(note) : null, box = v.metadataEditor?.containerEl;
+      if (!work && box?.parentElement) { const video = this.host.prefs().head ? this.shared(v, note) : null; if (video) { this.offer(v, note, video, box); continue; } }
       if (!work || !box?.parentElement) { this.away(v); continue; }
       const pdf = this.pdfOf(note), marks = pdf ? (await this.host.marks.found(pdf, note)).map((m) => m.found) : [];
       if (turn !== this.turn) return;
@@ -54,6 +56,25 @@ export class Heads {
     const p = this.app.metadataCache.getFileCache(note)?.frontmatter, w = p ? workOf(p) : null;
     return w && (this.host.library.holds(note.path) || this.pdfOf(note)) ? w : null;
   }
+  /** A video you have shared into the vault, or a note of your that is about one and is not in the library yet. */
+  private shared(v: NoteView, note: TFile): Video | null {
+    const p = this.app.metadataCache.getFileCache(note)?.frontmatter ?? {};
+    return p.id ? null : videoIn(p) ?? videoShared(p, v.editor.getValue().slice(0, 4000));
+  }
+  /** One line above such a note; nothing is written before you say so. */
+  private offer(v: NoteView, note: TFile, video: Video, box: HTMLElement): void {
+    const old = this.drawn.get(v), says = `video ${video.id}`;
+    if (old?.note === note && old.box === box && old.says === says && old.el.nextElementSibling === box) return;
+    this.away(v);
+    const el = box.ownerDocument.win.createDiv({ cls: 'pdfr-head is-offer' }), row = el.createDiv({ cls: 'pdfr-go' });
+    el.addEventListener('mousedown', (e) => e.stopPropagation());
+    row.createEl('button', { cls: 'pdfr-read', text: 'Make this a lecture note' }).addEventListener('click', () => { this.host.adding.video(video, note); });
+    this.watch(row, video);
+    box.parentElement!.insertBefore(el, box);
+    this.drawn.set(v, { box, el, says, note, names: false, abstract: false });
+    (v.editor as unknown as { cm?: EditorView }).cm?.requestMeasure?.();
+  }
+  private watch(row: HTMLElement, v: Video): void { row.createEl('button', { text: 'Open on YouTube' }).addEventListener('click', () => { window.open(v.url); }); }
   /** Asking which note belongs to a PDF looks at the whole vault: only for notes that name one. */
   private pdfOf(note: TFile): TFile | null {
     return Object.keys(this.app.metadataCache.resolvedLinks[note.path] ?? {}).some((p) => SOURCE.test(p)) ? this.host.pairs.pdfOf(note) : null;
@@ -64,7 +85,7 @@ export class Heads {
     const at = pdf ? this.reading(pdf) : null, colors = this.host.prefs().colors, old = this.drawn.get(v), kept = old?.note === note ? old : null;
     const now = { names: kept?.names ?? false, abstract: kept?.abstract ?? false }, authors = work.authors.map((a) => ({ ...a, there: !!a.link && !!this.app.metadataCache.getFirstLinkpathDest(getLinkpath(a.link), note.path) }));
     const ticks = marks.map((m) => ({ link: formatLink({ ...m.links[0], path: '' }), page: m.links[0].page, hex: colourOf(colors, m.color)?.hex ?? 'var(--text-faint)' }));
-    const lack = this.host.sitting.lack(note), says = JSON.stringify([lack, work, note.basename, authors, now, pdf?.path, at && [at.page, at.y, at.pages, at.label], ticks]);
+    const lack = this.host.sitting.lack(note), video = pdf ? null : videoIn(this.app.metadataCache.getFileCache(note)?.frontmatter ?? {}), says = JSON.stringify([video?.id, lack, work, note.basename, authors, now, pdf?.path, at && [at.page, at.y, at.pages, at.label], ticks]);
     // A note named as its work has its title above already, and there it can be edited.
     const named = note.basename === work.title;
     v.contentEl.addClass('pdfr-note'); v.contentEl.toggleClass('pdfr-named', named);
@@ -101,6 +122,7 @@ export class Heads {
     };
     if (pdf) {
       const go = (place?: string): void => { void this.host.pairs.read(pdf, v.leaf, place); }, pages = at?.pages;
+      const tape = isTape(pdf.path);
       const line = el.createDiv({ cls: 'pdfr-line' }), where = pages ? along(ticks.map((t) => t.page), pages) : [];
       where.forEach((x, i) => { const e = line.createDiv({ cls: 'pdfr-tk' }); e.style.left = `${x * 100}%`; e.style.background = ticks[i].hex; });
       if (pages) {
@@ -114,13 +136,14 @@ export class Heads {
           go(i !== undefined && off(i) <= NEAR ? ticks[i].link : `#page=${Math.min(pages, Math.max(1, Math.floor(x * pages) + 1))}`);
         });
       }
-      const row = el.createDiv({ cls: 'pdfr-go' }), begun = !!at && (at.page > 1 || at.y > 0.02);
-      row.createEl('button', { cls: 'pdfr-read', text: begun ? `Read on from ${at.label ?? `pdf p ${at.page}`}` : 'Start reading' }).addEventListener('click', () => go(Platform.isMobile && at ? `#page=${at.page}` : undefined));
+      const row = el.createDiv({ cls: 'pdfr-go' }), begun = !!at && (at.page > 1 || at.y > 0.02 || (tape && at.label !== '0:00' && !!at.label));
+      row.createEl('button', { cls: 'pdfr-read', text: begun ? `${tape ? 'Listen' : 'Read'} on from ${at.label ?? `pdf p ${at.page}`}` : tape ? 'Listen' : 'Start reading' }).addEventListener('click', () => go(Platform.isMobile && at && !tape ? `#page=${at.page}` : undefined));
       row.createSpan({ text: passages(marks.length) });
       quiet(row);
     } else {
       const row = el.createDiv({ cls: 'pdfr-go' });
-      row.createEl('button', { cls: 'pdfr-read', text: 'Add PDF or EPUB' }).addEventListener('click', () => { this.host.adding.pickFor(note); });
+      row.createEl('button', { cls: 'pdfr-read', text: video ? 'Add its recording' : 'Add PDF or EPUB' }).addEventListener('click', () => { this.host.adding.pickFor(note); });
+      if (video) this.watch(row, video);
       quiet(row);
     }
     if (lack) el.createEl('button', { cls: 'pdfr-quiet pdfr-lack', text: lack }).addEventListener('click', () => { this.host.sitting.open(note); });

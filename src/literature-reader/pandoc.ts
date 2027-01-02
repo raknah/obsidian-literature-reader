@@ -8,6 +8,7 @@ import { at, type Article } from '../core/article.ts';
 import { listed, parentOf, titleOf, type Style } from '../core/csl.ts';
 import type { Csl } from '../core/reference.ts';
 import { files, paths, programs, system } from '../shared/node.ts';
+import { onThis, installed, surroundings } from '../shared/programs.ts';
 
 interface Page { loadFile(path: string): Promise<void>; destroy(): void; webContents: { printToPDF(o: object): Promise<Uint8Array> } }
 interface Electron { remote: { BrowserWindow: new (o: object) => Page } }
@@ -23,7 +24,7 @@ export const CHICAGO: Style = { id: '', title: 'Chicago Manual of Style (author-
 const READS = 'markdown-yaml_metadata_block-pandoc_title_block-raw_tex-fancy_lists-example_lists-subscript-superscript-definition_lists-line_blocks-simple_tables-multiline_tables-blank_before_header-blank_before_blockquote+lists_without_preceding_blankline';
 
 const run = (file: string, args: string[], input = ''): Promise<string> => new Promise((done, fail) => {
-  const p = programs().spawn(file, args, { stdio: ['pipe', 'pipe', 'pipe'], timeout: PATIENCE, env: { PATH: '/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin', HOME: system().homedir(), LANG: 'en_US.UTF-8' } });
+  const p = programs().spawn(file, args, { stdio: ['pipe', 'pipe', 'pipe'], timeout: PATIENCE, windowsHide: true, env: surroundings({ PATH: '/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin', HOME: system().homedir(), LANG: 'en_US.UTF-8' }) });
   let out = '', said = '';
   p.stdout.setEncoding('utf8').on('data', (d: string) => { out += d; }); p.stderr.setEncoding('utf8').on('data', (d: string) => { said += d; });
   p.on('error', fail);
@@ -31,11 +32,11 @@ const run = (file: string, args: string[], input = ''): Promise<string> => new P
   p.stdin.on('error', () => undefined);
   p.stdin.end(input);
 });
-/** The one installed on this Mac, or null. */
+/** The one installed on this computer, or null. */
 export async function pandoc(): Promise<Pandoc | null> {
   if (Platform.isMobile) return null;
-  for (const file of ['/opt/homebrew/bin/pandoc', '/usr/local/bin/pandoc', '/opt/local/bin/pandoc', '/usr/bin/pandoc']) {
-    try { if (files().existsSync(file)) { await run(file, ['--version']); return { run: (args, input) => run(file, args, input) }; } } catch (e) { console.error('Literature Reader', e); }
+  for (const file of installed('pandoc')) {
+    try { await run(file, ['--version']); return { run: (args, input) => run(file, args, input) }; } catch (e) { console.error('Literature Reader', e); }
   }
   return null;
 }
@@ -96,7 +97,7 @@ export class Typesetter {
 
   /** Looked for once, and again as long as there is none. */
   async pandoc(): Promise<Pandoc | null> { const p = await (this.found ??= this.find()); if (!p) this.found = null; return p; }
-  private async run(args: string[], input?: string): Promise<string> { const p = await this.pandoc(); if (!p) throw new Error('Pandoc is not on this Mac'); return p.run(args, input); }
+  private async run(args: string[], input?: string): Promise<string> { const p = await this.pandoc(); if (!p) throw new Error(`Pandoc is not ${onThis()}`); return p.run(args, input); }
 
   // ---- styles
 
@@ -139,7 +140,7 @@ export class Typesetter {
   /** What every call needs: the references in a file that is gone afterwards. */
   private async within<T>(refs: Csl[], style: string, breaks: boolean, job: (dir: string, args: string[]) => Promise<T>): Promise<T> {
     const fs = files(), { join } = paths(), csl = style ? this.fileOf(style) : null;
-    if (style && !csl) throw new Error('This style is not on this Mac');
+    if (style && !csl) throw new Error(`This style is not ${onThis()}`);
     const dir = fs.mkdtempSync(join(system().tmpdir(), 'pdfr-'));
     try {
       fs.writeFileSync(join(dir, 'refs.json'), JSON.stringify(refs));

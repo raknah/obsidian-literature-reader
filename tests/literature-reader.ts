@@ -2,6 +2,8 @@
 import { adapter, doc, obsidian, TFile } from './adapter.ts';
 
 export const { ReaderView } = adapter<{ ReaderView: new (leaf: any, host: any) => any }>('src/literature-reader/view.ts');
+/** A plugin whose settings are drawn: else the spelling of macOS starts and keeps the test waiting for five minutes. */
+export const quiet = <T>(p: T): T => { (p as any).tongues.speller.start = async () => ({ codes: [], his: [] }); return p; };
 export const rest = (ms = 0): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
 /** `slow` pages wait until `go` is called; `drawn` says which pages were asked for at full size. */

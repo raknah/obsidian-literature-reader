@@ -8,6 +8,7 @@ No third-party library is bundled in `main.js`. It is built from this repository
 - **Obsidian API** and **CodeMirror**: provided by Obsidian while the plugin runs.
 - **Lucide icons**: drawn by Obsidian from its own copy. The plugin only names them.
 - **Tesseract** (Apache License 2.0): a separate program that you install yourself, only if you want text read from scans. The plugin runs it on your computer.
+- **Pandoc** (GPL), **ffmpeg** (LGPL or GPL, depending on the build) and **whisper.cpp** with its models (MIT): separate programs that you install yourself, for exporting articles and for writing down recordings. The plugin runs them on your computer.
 
 ## Online services
 

@@ -6,7 +6,7 @@ import { rows, type Row, type Word } from '../core/pdf-shape.ts';
 import type { Span, TextItem } from '../core/pdf-text.ts';
 import type { Box, Ink } from '../core/pdf-trim.ts';
 import type { PageLink } from './engine.ts';
-import type { Book } from './epub-engine.ts';
+import type { Deep } from './epub-engine.ts';
 import type { Dims, Sheet } from './page.ts';
 import { sheetIn, takeOut } from './sheet.ts';
 
@@ -16,11 +16,11 @@ const MATHML = 'http://www.w3.org/1998/Math/MathML';
 let given = 0;
 /** The styles of a book, cut down to what carries meaning and kept to its own text. */
 export class BookStyles {
-  private book: Book;
+  private book: Deep;
   private into: Document;
   private sheet: CSSStyleSheet | null;
   private known = new Map<string, string>();
-  constructor(book: Book, into: Document) { this.book = book; this.into = into; this.sheet = sheetIn(into); }
+  constructor(book: Deep, into: Document) { this.book = book; this.into = into; this.sheet = sheetIn(into); }
 
   /** The classes a section needs for its style files. */
   async of(file: string, styles: string[], own: string[]): Promise<string[]> {
@@ -79,7 +79,7 @@ export class SectionEl implements Sheet {
   items: TextItem[] = [];
   links: Pick<PageLink, 'url' | 'dest'>[] = [];
   scale = 0; flat = 1; wordless = false; over = false;
-  private from: Book;
+  private from: Deep;
   private styles: BookStyles;
   private gone = false;
   private pieces: Piece[][] = [];
@@ -90,7 +90,7 @@ export class SectionEl implements Sheet {
   private points: [number, number][] = [];
   private measured = '';
 
-  constructor(book: Book, styles: BookStyles, page: number, into: HTMLElement) {
+  constructor(book: Deep, styles: BookStyles, page: number, into: HTMLElement) {
     this.from = book; this.styles = styles; this.page = page;
     this.el = into.createDiv({ cls: 'pdfr-page pdfr-section' });
     this.el.dataset.page = String(page);
@@ -221,6 +221,14 @@ export class SectionEl implements Sheet {
     }
     return out;
   }
+  /** Some letters of a paragraph, for the browser to mark. */
+  range(item: number, from: number, to: number): Range | null {
+    const p = this.pieces[item], a = p?.find((x) => x.at + x.len > from), b = p?.filter((x) => x.at < to).at(-1);
+    if (!a || !b) return null;
+    const r = this.el.ownerDocument.createRange();
+    r.setStart(a.node, Math.max(0, from - a.at)); r.setEnd(b.node, Math.min(b.len, to - b.at));
+    return r;
+  }
   rows(r: Span): Row[] {
     const o = this.sheet.getBoundingClientRect(), W = o.width || 1, H = o.height || 1, out: Row[] = [];
     for (let i = r.from.item; i <= Math.min(r.to.item, this.items.length - 1); i++) {
@@ -229,6 +237,16 @@ export class SectionEl implements Sheet {
       out.push(...rows(of, { from: { item: 0, offset: 0 }, to: { item: 0, offset: 1 } }).map((l) => ({ ...l, y0: l.y0 * W / H, y1: l.y1 * W / H })));
     }
     return out;
+  }
+  /** Other words in the same paragraphs: of a transcript you have corrected. */
+  retell(items: TextItem[]): void {
+    if (!this.scale) return; // it will be drawn as it is now
+    items.forEach((t, i) => {
+      const p = this.pieces[i];
+      if (p?.length !== 1 || t.str === this.items[i].str) return;
+      p[0].node.data = t.str; p[0].len = t.str.length; p[0].node.parentElement?.classList.toggle('is-bare', !t.str);
+    });
+    this.items = items; this.all = null; this.measured = '';
   }
   lines(r: Span): Row[] { return this.rows(r); }
   grown(b: Box): Box { return b; }

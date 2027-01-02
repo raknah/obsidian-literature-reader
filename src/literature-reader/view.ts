@@ -28,8 +28,8 @@ import { fitOf, paperOf, PDF_ALL, PDF_ONE, percent, stepped, within, type Fit, t
 import { Card } from './look.ts';
 
 
-export const VIEW = 'literature-reader', BOOK = 'literature-reader-book';
-export const VIEWS = [VIEW, BOOK];
+export const VIEW = 'literature-reader', BOOK = 'literature-reader-book', TAPE = 'literature-reader-tape';
+export const VIEWS = [VIEW, BOOK, TAPE];
 /** Where a key is a letter and not a command. */
 const TYPING = 'input, textarea, [contenteditable="true"]';
 const typing = (e: Event): boolean => !!(e.target as HTMLElement | null)?.closest?.(TYPING);
@@ -66,8 +66,8 @@ export interface Host {
   concept(view: ReaderView): void;
   /** The note of a chapter of the PDF's own list. */
   chapter(view: ReaderView, title: string): void;
-  /** Takes back the last mark. */
-  undoMark(view: ReaderView): void;
+  /** Takes back the last thing you did here; `only`: that one, whatever you have done since. */
+  undoMark(view: ReaderView, only?: () => Promise<void>): void;
   /** Whether there is one to take back. */
   canUndo?(view: ReaderView): boolean;
   /** Size, font or paper changed for more than this one: the other open tabs follow. */
@@ -174,9 +174,9 @@ export class ReaderView extends FileView {
     });
     // Obsidian has a command of its own on Cmd+Enter, which would take the key even from the fields of the pen. `true` stops it and lets the field have the key.
     this.scope.register(['Mod'], 'Enter', (e) => {
-      if (!this.pen) return;
+      if (!this.pen && !this.writes()) return;
       if (typing(e)) return true;
-      this.pen.enter();
+      this.pen?.enter();
       return false;
     });
     this.scope.register(['Mod'], 'z', (e) => {
@@ -192,9 +192,14 @@ export class ReaderView extends FileView {
 
   async onOpen(): Promise<void> {
     await super.onOpen?.();
+    // On a phone the note is not beside it.
+    if (Platform.isPhone) this.addAction('notebook-pen', 'Its note', () => { const n = this.host.own(this); if (n) void this.leaf.openFile(n, { active: true }); else new Notice(`This ${this.noun} has no note yet.`); });
     this.addAction('panel-left', 'Contents and pages', () => this.togglePanel());
-    this.addAction('search', `Search in this ${this.noun}`, () => (this.field ? this.unfind() : this.find()));
-    this.addAction('a-large-small', 'Reading options', () => this.toggleOptions());
+    // Two buttons are as many as the title of a phone's page leaves room for; the others are under "More".
+    if (!Platform.isPhone) {
+      this.addAction('search', `Search in this ${this.noun}`, () => (this.field ? this.unfind() : this.find()));
+      this.addAction('a-large-small', 'Reading options', () => this.toggleOptions());
+    }
     this.registerEvent(this.app.workspace.on('css-change', () => this.onResize()));
     // A press on the page puts the card away; scrolling does not, so that you can look at what you chose.
     this.registerDomEvent(this.contentEl, 'pointerdown', (e) => { if (!this.card.has(e.target)) this.card.close(); });
@@ -297,6 +302,10 @@ export class ReaderView extends FileView {
 
   onPaneMenu(menu: Menu, source: string): void {
     super.onPaneMenu(menu, source);
+    if (this.doc && Platform.isPhone) {
+      menu.addItem((i) => i.setSection('view').setTitle(`Search in this ${this.noun}`).setIcon('search').onClick(() => this.find()));
+      menu.addItem((i) => i.setSection('view').setTitle('Reading options').setIcon('a-large-small').onClick(() => this.toggleOptions()));
+    }
     if (this.doc && !this.doc.deep) menu.addItem((i) => i.setSection('view').setTitle('Original look').setIcon('file').setChecked(!!this.state.original).onClick(() => this.setOriginal(!this.state.original)));
     if (this.coverable()) this.coverItem(menu, this.current());
   }
@@ -474,6 +483,10 @@ export class ReaderView extends FileView {
   setMarks(marks: Mark[]): void { this.marks = marks; this.drawMap(); this.panel?.marks(marks); }
   /** Shown like the others, but not to be clicked yet. */
   setWaiting(list: OnWay[]): void { this.waiting = list; this.drawHighlights(); }
+  /** You type into the text itself, as in a transcript. */
+  protected writes(): boolean { return false; }
+  /** What the pen does when the words of a passage are wrong; only where they can be corrected. */
+  protected corrects(_p: Picked): (() => void) | undefined { return undefined; }
   /** You are choosing a colour or searching. */
   busy(): boolean { return !!this.pen || !!this.field; }
   setHighlights(list: (Highlight & { hex: string })[]): void {
@@ -519,7 +532,7 @@ export class ReaderView extends FileView {
     if (doc !== this.doc) return;
     const key = (x: { page: number; range?: unknown; rect?: unknown }): string => JSON.stringify([x.page, x.range, x.rect]), h = this.highlights.find((x) => key(x.link) === key(l));
     if (h?.lost) { new Notice(this.doc.deep ? 'This passage was not found in the book. Its section is open.' : 'This passage was not found in the PDF. Its page is open.'); await this.jump(l.page); return; }
-    const page = h?.page ?? Math.min(l.page, doc.pages), range = h?.range ?? l.range, box = h?.box ?? (l.rect ? await doc.box(page, l.rect) : undefined);
+    const page = h?.page ?? Math.min(l.page, doc.pages), range = h?.range ?? (l.range && doc.fromLink ? doc.fromLink(page, l.range) ?? undefined : l.range), box = h?.box ?? (l.rect ? await doc.box(page, l.rect) : undefined);
     const item = range ? (await doc.items(page).catch(() => []))[range.from.item] : undefined;
     await this.jump(page, h?.y ?? box?.y ?? (item ? down(doc, item, range!.from.offset) / this.size(page).h : undefined));
     this.glow = h ? h.id : range || box ? { page, range, box } : null;
@@ -623,13 +636,15 @@ export class ReaderView extends FileView {
     // Kept: you may write about the passage while its page leaves the screen.
     this.kept = p.kind === 'text' ? { p, items: this.itemsOf(p) } : null;
     this.under = p;
-    const writing = (): string | undefined => this.host.writing(this)?.basename, home = (): string | undefined => this.host.home(this, p);
+    const onCorrect = this.corrects(p), writing = (): string | undefined => this.host.writing(this)?.basename, home = (): string | undefined => this.host.home(this, p);
     this.pen = openPen({
       into: this.contentEl, at, scope: this.scope ?? undefined, field: (into, does) => liveField(this.app, into, () => this.host.writing(this) ?? this.host.own(this) ?? this.file, does), picked: p, colors: inUse(this.host.prefs().colors), names: this.host.names(this), last: this.host.data.color, lines: p.kind === 'text' ? { quoted: whichLines(this.partsOf(p)) } : undefined,
       get note() { return writing(); }, get home() { return home(); }, onReference: () => this.host.refer(this, p), ...(p.kind === 'text' && p.parts[0]?.range ? { onSource: () => this.host.source(this, p), margin: this.margin(p) } : {}),
-      word: edit ? undefined : this.host.word(this, p), onMark: (m) => this.host.capture(this, p, m), ...edit, onClose: () => { this.pen = null; this.pick = null; this.kept = null; this.selecting?.clear(); },
+      word: edit ? undefined : this.host.word(this, p), onMark: (m) => this.host.capture(this, p, m), ...(onCorrect ? { onCorrect } : {}), ...edit, onClose: () => { this.pen = null; this.pick = null; this.kept = null; this.selecting?.clear(); this.penShut(); },
     });
   }
+  /** The pen is gone. */
+  protected penShut(): void { /* A tape goes on. */ }
   /** The reference that stands beside the passage, or in brackets at its end; '' if there is none that can be read. */
   margin(p: Picked & { kind: 'text' }): string { const said = beside(this.itemsOf(p)[0], p.parts[0].range); return readReference(said) ? said : cited(this.itemsOf(p).at(-1)!, p.parts.at(-1)!.range); }
   /** Another note may stand beside the PDF now. */
@@ -642,6 +657,8 @@ export class ReaderView extends FileView {
     if (words) this.toClipboard(words).then(() => new Notice('Your words were not added. They are on the clipboard.', 10000), (e) => { console.error('Literature Reader', e); });
   }
   toClipboard(text: string): Promise<void> { return navigator.clipboard.writeText(text); }
+  /** The pen where its passage is now. */
+  protected replace(): void { const at = this.under && this.where(this.under); if (at) this.pen?.move(at); }
   unpick(): void { this.pen?.close(); this.pick = null; this.selecting?.clear(); }
   edit(mark: string): void { this.host.edit(this, mark); }
 
@@ -713,7 +730,8 @@ export class ReaderView extends FileView {
     });
     i.focus();
   }
-  private unfind(): void {
+  protected unfind(): void {
+    if (!this.field) return;
     this.search?.stop(); this.search = null;
     this.field?.remove(); this.field = null;
     this.drawMap(); this.drawHits();

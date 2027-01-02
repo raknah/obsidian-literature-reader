@@ -93,13 +93,13 @@ export class Spine {
   contents(): void {
     const page = this.v.current(), doc = this.v.doc!, on = this.section(this.v.spot()), t = this.toc = this.v.contentEl.createDiv({ cls: 'pdfr-toc' });
     const to = t.createEl('form', { cls: 'pdfr-to' }), goal = `pdfr-to-${page}`;
-    to.createEl('label', { text: 'Go to page', attr: { for: goal } });
+    to.createEl('label', { text: doc.timed ? 'Go to' : 'Go to page', attr: { for: goal } });
     const wanted = to.createEl('input', { type: 'text', attr: { id: goal, autocomplete: 'off', spellcheck: 'false' } }), none = to.createEl('small');
     wanted.addEventListener('input', () => none.setText(''));
     to.addEventListener('submit', (e) => {
       e.preventDefault();
       const n = wanted.value.trim(), p = this.v.printedAt(n);
-      if (p) { this.close(); void this.v.jump(p.page, p.y); } else if (n) { none.setText(`No page ${n}`); wanted.select(); }
+      if (p) { this.close(); void this.v.jump(p.page, p.y); } else if (n) { none.setText(doc.timed ? `No time ${n}` : `No page ${n}`); wanted.select(); }
     });
     if (!this.v.paged()) to.remove();
     const back = this.v.behind(), list = t.createDiv({ cls: 'pdfr-list' });

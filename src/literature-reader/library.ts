@@ -3,9 +3,12 @@
  * properties of notes (design/references.md). Only the number or the typed words leave the Mac.
  */
 import { normalizePath, requestUrl, type App, type TFile } from 'obsidian';
-import { isEpub } from '../core/pdf-link.ts';
+import { keyFor, kindFor } from '../core/pdf-link.ts';
 import { fits, identifiers, isbn13 } from '../core/pdf-identify.ts';
-import { arr, bookProperties, booksFirst, citekey, coverLike, coverOf, editionOf, fromCitoid, fromOpenLibrary, fromRegister, isCover, mainTitle, oneBook, properties, realAuthors, rec, recs, sizeOf, spoken, typed, yaml, yearOf, type Csl, type Filed, type Props, type Rec } from '../core/reference.ts';
+import { fileName } from '../core/note-make.ts';
+import { videoIn, type Video } from '../core/youtube.ts';
+import { arr, bookProperties, booksFirst, citekey, coverLike, coverOf, editionOf, fromCitoid, fromOpenLibrary, fromRegister, isCover, mainTitle, oneBook, properties, realAuthors, rec, recs, sizeOf, spoken, typed, yaml, yearOf, type Csl, type Filed, type Props, type Rec, isTalk, talkProperties } from '../core/reference.ts';
+import { beside } from './corrections.ts';
 import type { Settings } from './settings.ts';
 
 /** A work as it is shown and chosen. `csl` is null while only a catalogue's hit is known; `work` is its key at Open Library, `picture` the address of its cover. */
@@ -39,8 +42,15 @@ export class Library {
   get files(): string { return bare(this.prefs().files); }
   get books(): string { return bare(this.prefs().books); }
   get covers(): string { return bare(this.prefs().covers); }
-  /** Whether a note is in one of the two folders of references. */
-  holds(path: string): boolean { return [this.folder, this.books].some((f) => f && path.startsWith(`${f}/`)); }
+  get recordings(): string { return bare(this.prefs().recordings) || join(over(this.files), 'recordings'); }
+  get lectures(): string { return bare(this.prefs().lectures) || over(this.folder) || this.folder; }
+  /** Whether a note is in one of the two folders of references, or is that of a recording: lectures lie among other notes. */
+  holds(path: string): boolean {
+    if ([this.folder, this.books].some((f) => f && path.startsWith(`${f}/`))) return true;
+    const f = this.app.vault.getFileByPath(path), p = f && this.app.metadataCache.getFileCache(f)?.frontmatter;
+    // A lecture that is only a link yet, too: it has a key once you have added it.
+    return !!p && ((path.startsWith(`${this.lectures}/`) && !!p.tape) || (!!p.id && !!videoIn(p)));
+  }
 
   // ---- looking up
 
@@ -49,6 +59,14 @@ export class Library {
     const isbn = isbn13(id), arxiv = /^arxiv:\s*(.+)$/i.exec(id)?.[1];
     const csl = await (isbn ? this.isbn(isbn) : this.doi(arxiv ? `10.48550/arXiv.${arxiv}` : id)).catch(() => null);
     return csl && workOf(csl, isbn ?? id);
+  }
+  /** What YouTube says of a video to anybody: its title and its channel. `gone`: it knows none that can be seen. Throws when it does not answer. */
+  async video(v: Video): Promise<{ title: string; channel: string } | 'gone'> {
+    const r = await soon(requestUrl({ url: `https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(v.url)}`, throw: false }));
+    if (r && r.status >= 400 && r.status < 500 && r.status !== 429) return 'gone';
+    if (r?.status !== 200) throw new Error(`YouTube does not answer${r ? ` (${r.status})` : ''}`);
+    const d = rec(r.json), title = typeof d.title === 'string' ? d.title : '';
+    return title ? { title, channel: typeof d.author_name === 'string' ? d.author_name : '' } : 'gone';
   }
   private async doi(doi: string): Promise<Csl | null> {
     const d = rec(await get(`https://doi.org/${encodeURI(doi).replace(/[?#]/g, encodeURIComponent)}`, 'application/vnd.citationstyles.csl+json')), authors = recs(d.author);
@@ -162,36 +180,40 @@ export class Library {
 
   /** The properties the note of a work gets; `pdf` is a file in the vault, `name` what the note is called. */
   properties(w: Work, key: string, pdf: TFile | null, cover: string | null, name?: string): Props {
-    const file: Filed | undefined = pdf ? { as: isEpub(pdf.path) ? 'epub' : 'pdf', link: this.app.metadataCache.fileToLinktext(pdf, '') } : undefined, o = { file, cover: cover ?? undefined };
-    return this.inBooks(w) ? bookProperties(w.csl!, key, today(), { ...o, name }) : properties(w.csl!, key, today(), o);
+    const file: Filed | undefined = pdf ? { as: keyFor(pdf.path), link: this.app.metadataCache.fileToLinktext(pdf, '') } : undefined, o = { file, cover: cover ?? undefined };
+    return this.inBooks(w) ? bookProperties(w.csl!, key, today(), { ...o, name }) : isTalk(w.csl!) ? talkProperties(w.csl!, key, today(), { ...o, name }) : properties(w.csl!, key, today(), o);
   }
   /** A book goes to the books, by its title, if there is a folder for them; else it is kept like a paper, by its key. */
   inBooks(w: Work): boolean { return w.csl!.type === 'book' && !!this.books; }
   /** Where the file of a work belongs, without its ending. */
-  fileFor(w: Work | null, key: string): string { return join(w && this.inBooks(w) ? this.covers : this.files, key, key); }
+  fileFor(w: Work | null, key: string): string { return join(w && this.inBooks(w) ? this.covers : w && isTalk(w.csl!) ? this.recordings : this.files, key, key); }
   /** Where the note of a work belongs. A title that another note has already gets its subtitle, then its author. */
   noteFor(w: Work, key: string, mine: TFile | null = null): string {
-    if (!this.inBooks(w)) return join(this.folder, `@${key}.md`);
+    if (!this.inBooks(w) && !isTalk(w.csl!)) return join(this.folder, `@${key}.md`);
     const c = this.app.metadataCache, taken = new Set(this.app.vault.getMarkdownFiles().filter((f) => f !== mine).flatMap((f) => { const a = c.getFileCache(f)?.frontmatter?.aliases as unknown; return [f.basename, ...(Array.isArray(a) ? a as unknown[] : [a])].map((x) => same(String(x ?? ''))); }));
     const main = clean(mainTitle(w.title)), by = w.csl!.author?.[0], who = clean(by?.family ?? by?.literal ?? ''), names = [main, clean(w.title), ...(who ? [`${main} (${who})`, `${main} (${who} ${w.year})`] : [])];
+    if (isTalk(w.csl!)) { const all = names.map((n) => fileName(n, 'hyphens')); return join(this.lectures, `${all.find((n) => n && !taken.has(same(n))) ?? `@${key}`}.md`); }
     return join(this.books, `${names.find((n) => n && !taken.has(same(n))) ?? `@${key}`}.md`);
   }
   /** Makes the note; it never writes over one. */
   async create(w: Work, key: string, pdf: TFile | null, cover: string | null): Promise<TFile> {
     const path = this.noteFor(w, key), name = path.split('/').pop()!.replace(/\.md$/, '');
     await this.folderFor(path.slice(0, Math.max(0, path.lastIndexOf('/'))));
-    const heading = pdf ? `# [[${this.app.metadataCache.fileToLinktext(pdf, '')}|${isEpub(pdf.path) ? 'EPUB' : 'PDF'}]]\n\n` : '', body = this.prefs().body.trim();
-    return this.app.vault.create(path, `---\n${yaml(this.properties(w, key, pdf, cover, name))}---\n\n${heading}${!this.inBooks(w) && body ? `${body}\n` : ''}`);
+    const heading = pdf ? `# [[${this.app.metadataCache.fileToLinktext(pdf, '')}|${kindFor(pdf.path)}]]\n\n` : '', body = this.prefs().body.trim();
+    return this.app.vault.create(path, `---\n${yaml(this.properties(w, key, pdf, cover, name))}---\n\n${heading}${!this.inBooks(w) && !isTalk(w.csl!) && body ? `${body}\n` : ''}`);
   }
 
   async there(path: string): Promise<boolean> { return this.app.vault.adapter.exists(normalizePath(path)); }
   private isEmpty(path: string): boolean { return this.app.vault.getFileByPath(normalizePath(path))?.stat.size === 0; }
   async folderFor(path: string): Promise<void> { if (path && !await this.there(path)) await this.app.vault.createFolder(path); }
-  async free(base: string, end: string): Promise<string> { for (let n = 1; ; n++) { const p = normalizePath(`${base}${n > 1 ? ` ${n}` : ''}${end}`); if (!await this.there(p)) return p; } }
+  /** A name nobody has. Corrections may outlive their recording: a new one does not take its name. */
+  async free(base: string, end: string): Promise<string> { for (let n = 1; ; n++) { const p = normalizePath(`${base}${n > 1 ? ` ${n}` : ''}${end}`); if (!await this.there(p) && !(end === '.tape' && (await beside(this.app.vault.adapter, p)).length)) return p; } }
 }
 
 /** One spelling for a path: the Mac's disk ignores case, and may write an accent as a character of its own. */
 const same = (path: string): string => normalizePath(path).normalize('NFC').toLowerCase();
+/** The folder a folder is in. */
+const over = (p: string): string => p.split('/').slice(0, -1).join('/');
 const bare = (p: string): string => String(p ?? '').replace(/^\/+|\/+$/g, '').trim();
 async function get(url: string, accept = 'application/json'): Promise<unknown> {
   const r = await requestUrl({ url, headers: { Accept: accept }, throw: false });

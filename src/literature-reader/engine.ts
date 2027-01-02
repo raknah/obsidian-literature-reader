@@ -7,7 +7,7 @@ import { loadPdfJs, type App } from 'obsidian';
 import type { Box } from '../core/pdf-trim.ts';
 import { Spaces } from '../core/pdf-spaces.ts';
 import { scanItems, type ScanLine } from '../core/pdf-scan.ts';
-import { toItems, Vocabulary, type Spot, type TextItem } from '../core/pdf-text.ts';
+import { toItems, Vocabulary, type Span, type Spot, type TextItem } from '../core/pdf-text.ts';
 import type { Drawing, OutlineItem, PdfDocument, PdfLib } from './pdfjs.ts';
 
 /** Where Obsidian keeps the files PDF.js asks for: fonts, character maps, image decoders. */
@@ -37,7 +37,10 @@ export type Source = Pick<Doc, 'pages' | 'labels' | 'outline' | 'meta' | 'hyphen
   /** Small pictures of its pages. */ thumb?: Doc['thumb'];
   look?: Doc['look']; /** The picture on its cover, as the publisher put it in. */ cover?(): Promise<{ data: ArrayBuffer; ext: string } | null>;
   /** Its pages are whole chapters: a place in one is counted by letters. */ deep?: boolean;
-  /** Knows itself what a callout says of a place. */ label?(page: number, at?: Spot): Printed };
+  /** Its places are moments; its list of contents only says what is said when, and names no chapters. */ timed?: boolean;
+  /** Knows itself what a callout says of a place. */ label?(page: number, at?: Spot): Printed;
+  /** Where its words can be corrected, a link counts letters as they were first: a place for a link, one out of a link, and a quotation found again. `part`: it goes on in another section. */
+  toLink?(page: number, r: Span): Span; fromLink?(page: number, r: Span): Span | null; locate?(quote: string, page: number, r: Span, part: boolean): { page: number; range: Span } | null };
 /** How far down its page a letter stands, in the measure of its items. */
 export const down = (doc: Pick<Source, 'deep'>, t: TextItem, offset: number): number => t.y + (doc.deep ? Math.min(offset, t.str.length) : 0);
 

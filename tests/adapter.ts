@@ -13,8 +13,8 @@ export class El {
   tag: string; cls: string; text: string; children: El[] = []; parent: El | null = null; value = ''; disabled = false; attrs: Record<string, string> = {}; on: Record<string, ((e: any) => void)[]> = {};
   win: any = { requestAnimationFrame: () => 0, cancelAnimationFrame() {} };
   scrollTop = 0; scrollLeft = 0; selectionStart = 0; selectionEnd = 0; style: any = { setProperty() {}, removeProperty(k: string) { this[k] = ''; } }; dataset: Record<string, string> = {}; ownerDocument: any = doc;
-  constructor(tag = 'div', o: { cls?: string; text?: string; attr?: Record<string, string>; type?: string; value?: string } = {}) {
-    this.tag = tag; this.cls = o.cls ?? ''; this.text = o.text ?? ''; this.attrs = { ...o.attr, ...(o.type ? { type: o.type } : {}) }; if (o.value) this.value = o.value;
+  constructor(tag = 'div', o: { cls?: string; text?: string; attr?: Record<string, string>; type?: string; value?: string; href?: string } = {}) {
+    this.tag = tag; this.cls = o.cls ?? ''; this.text = o.text ?? ''; this.attrs = { ...o.attr, ...(o.type ? { type: o.type } : {}), ...(o.href ? { href: o.href } : {}) }; if (o.value) this.value = o.value;
   }
   get tagName() { return this.tag.toUpperCase(); }
   get parentElement() { return this.parent; }
@@ -24,6 +24,7 @@ export class El {
   createSpan(o?: any) { return this.createEl('span', o); }
   appendChild(e: El) { e.parent = this; this.children.push(e); return e; }
   insertBefore(e: El, before: El) { e.remove(); e.parent = this; this.children.splice(this.children.indexOf(before), 0, e); return e; }
+  before(e: El) { this.parent?.insertBefore(e, this); }
   get nextElementSibling(): El | null { const all = this.parent?.children ?? []; return all[all.indexOf(this) + 1] ?? null; }
   appendText(t: string) { this.text += t; }
   get textContent(): string { return this.text + this.children.map((c) => c.textContent).join(''); } set textContent(t: string) { this.empty(); this.text = t; }
@@ -35,6 +36,8 @@ export class El {
   addClass(...c: string[]) { this.cls = [...new Set([...this.cls.split(' '), ...c])].filter(Boolean).join(' '); }
   addClasses(c: string[]) { this.addClass(...c); } removeClasses(c: string[]) { this.removeClass(...c); }
   removeClass(...c: string[]) { this.cls = this.cls.split(' ').filter((x) => !c.includes(x)).join(' '); }
+  setCssStyles(s: Record<string, string>) { Object.assign(this.style, s); }
+  toggle(on: boolean) { this.style.display = on ? '' : 'none'; }
   toggleClass(c: string, on: boolean) { if (on) this.addClass(c); else this.removeClass(c); }
   hasClass(c: string) { return this.cls.split(' ').includes(c); }
   addEventListener(t: string, f: (e: any) => void) { (this.on[t] ??= []).push(f); }
@@ -74,6 +77,8 @@ doc.win = { createEl: (t: string, o?: any) => new El(t, o), createDiv: (o?: any)
 doc.body = new El('body'); doc.body.root = true;   // what hangs on it is on the page
 
 export const notices: string[] = [];
+/** What was copied. */
+export const clipboard: string[] = [];
 class Setting {
   el: El; name = '';
   constructor(el: El) { this.el = el.createDiv(); }
@@ -94,7 +99,12 @@ class Setting {
   addText(f: (t: any) => void) { return this.field('input', f); }
   addTextArea(f: (t: any) => void) { return this.field('textarea', f); }
   private field(tag: string, f: (t: any) => void) { const e = this.el.createEl(tag); const t: any = { inputEl: e, getValue: () => e.value, setValue(v: string) { e.value = v; return t; }, setPlaceholder(v: string) { e.placeholder = v; return t; }, onChange(g: (v: string) => void) { e.oninput = () => g(e.value); return t; } }; f(t); return this; }
-  addDropdown(f: (d: any) => void) { const d: any = new Proxy({}, { get: (_t, k) => (k === 'then' ? undefined : () => d) }); f(d); return this; }
+  /** What can be chosen is in `options`, and `set` is you choosing. */
+  addDropdown(f: (d: any) => void) {
+    const e = this.el.createDiv({ cls: 'dropdown' }); e.options = {};
+    const d: any = new Proxy({}, { get: (_t, k) => (k === 'then' ? undefined : k === 'selectEl' ? e : k === 'addOption' ? (id: string, name: string) => { e.options[id] = name; return d; } : k === 'onChange' ? (g: (v: string) => unknown) => { e.set = g; return d; } : () => d) });
+    f(d); return this;
+  }
   /** A toggle keeps what it shows, and `set` is you pressing it. */
   addToggle(f: (d: any) => void) {
     const e = this.el.createDiv({ cls: 'toggle' });
@@ -121,7 +131,9 @@ class ItemView extends Component { addAction(icon: string, title: string, act: (
 export class TFile { path: string; name: string; basename: string; extension: string; parent: { path: string }; stat = { size: 1 };
   constructor(path = '') { this.path = path; this.name = path.split('/').pop()!; this.basename = this.name.replace(/\.[^.]*$/, ''); this.extension = this.name.split('.').pop()!; this.parent = { path: path.split('/').slice(0, -1).join('/') }; } }
 export class FileSystemAdapter { base: string; constructor(base = '') { this.base = base; } getBasePath() { return this.base; } }
-class Notice { constructor(t: string) { notices.push(String(t)); } }
+/** One made of parts, with buttons, is in `said`. */
+export const said: any[] = [];
+class Notice { constructor(t: any) { if (typeof t === 'string') notices.push(t); else { said.push(t); notices.push(t.textContent ?? String(t)); } } hide() {} setMessage() {} }
 
 /**
  * As Obsidian 1.13 and later (read in 1.16.2): what getSettingDefinitions gives is drawn by group, each row with its name and
@@ -170,10 +182,10 @@ export function adapter<T = Record<string, any>>(file: string): T {
   const real = createRequire(import.meta.url);
   const need = (n: string) => (obsidian.Platform.isMobile && ['fs', 'os', 'path'].includes(n) ? (() => { throw new Error(`no ${n} on a phone`); })() : n === 'obsidian' ? obsidian : n === '@codemirror/state' ? { Prec: { high: (x: unknown) => x } } : n === '@codemirror/view' ? { ViewPlugin: { fromClass: () => ({}) }, keymap: { of: (keys: unknown) => ({ keys }) }, runScopeHandlers: (v: any, e: any) => v.typed(e.key), EditorView: { updateListener: { of: (update: unknown) => ({ update }) }, contentAttributes: { of: (attrs: unknown) => ({ attrs }) } } } : n.startsWith('@') || n === 'electron' ? {} : real(n));
   const window: any = { ...doc.win, setTimeout, clearTimeout, setInterval: () => 0, clearInterval() {}, document: doc, matchMedia: () => ({ matches: true }), getSelection: () => null };
-  runInNewContext(code, { module: mod, exports: mod.exports, require: need, console, process, Buffer, TextEncoder, TextDecoder, URL, URLSearchParams, Blob, Response, CompressionStream, DecompressionStream, structuredClone, setTimeout, clearTimeout, requestAnimationFrame: () => 0, ResizeObserver: class { observe() {} unobserve() {} disconnect() {} }, cancelAnimationFrame() {}, crypto, getComputedStyle: (e?: El) => (e?.isConnected ? { getPropertyValue: () => 'red', color: 'rgb(251, 70, 76)' } : { getPropertyValue: () => '', color: '' }), CSS: { escape: (s: string) => s },
+  runInNewContext(code, { module: mod, exports: mod.exports, require: need, console, process, Buffer, TextEncoder, TextDecoder, atob, btoa, URL, URLSearchParams, Blob, Response, CompressionStream, DecompressionStream, structuredClone, setTimeout, clearTimeout, requestAnimationFrame: () => 0, ResizeObserver: class { observe() {} unobserve() {} disconnect() {} }, cancelAnimationFrame() {}, crypto, getComputedStyle: (e?: El) => (e?.isConnected ? { getPropertyValue: () => 'red', color: 'rgb(251, 70, 76)' } : { getPropertyValue: () => '', color: '' }), CSS: { escape: (s: string) => s },
     createDiv: (o?: any) => new El('div', o), KeyboardEvent: class { type: string; constructor(type: string, o: object) { this.type = type; Object.assign(this, o); } },
     createSpan: (o?: any) => new El('span', o), createFragment: (f?: (e: El) => void) => { const e = new El('fragment'); f?.(e); return e; },
     MutationObserver: class { observe() {} disconnect() {} },
-    window, activeWindow: window, document: doc, activeDocument: doc, HTMLElement: El, HTMLInputElement: El, HTMLTextAreaElement: El, Node: El, Element: El, navigator: { platform: 'MacIntel' }, Map, Date, Math, JSON, Intl, performance });
+    window, activeWindow: window, document: doc, activeDocument: doc, HTMLElement: El, HTMLInputElement: El, HTMLTextAreaElement: El, Node: El, Element: El, navigator: { platform: 'MacIntel', clipboard: { writeText: async (s: string) => { clipboard.push(s); } } }, Map, Date, Math, JSON, Intl, performance });
   return mod.exports;
 }

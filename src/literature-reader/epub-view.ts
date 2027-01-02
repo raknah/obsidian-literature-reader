@@ -7,15 +7,17 @@ import { cited } from '../core/pdf-source.ts';
 import type { Spot } from '../core/pdf-text.ts';
 import { BOOK_LOOK, bookLook, changed, graded, percent, RANGES, roomOf, stepped, styleOf, within, type BookLook, type Grades, type Paper, WEIGHTS } from '../core/reading-look.ts';
 import type { Source } from './engine.ts';
-import { Book } from './epub-engine.ts';
+import { Book, type Deep } from './epub-engine.ts';
 import { BookStyles, SectionEl } from './epub-section.ts';
 import { gradesIn, type Card } from './look.ts';
 import type { Picked, Quoting } from './pen.ts';
 import { BOOK, GAP, LEFT, MAP, ReaderView, TOP, WHOLE, type Place } from './view.ts';
 
 export class EpubView extends ReaderView {
-  readonly noun = 'book';
+  readonly noun: string = 'book';
   protected most = 24;
+  /** Between two of its sections. */
+  protected readonly gap: number = GAP;
   private styles: BookStyles | null = null;
   private watch: ResizeObserver | null = null;
   /** Heights that have been seen, in pixels, and for which width and size. */
@@ -33,17 +35,18 @@ export class EpubView extends ReaderView {
     // A style sheet belongs to one window: in another the book is set again.
     this.contentEl.onWindowMigrated?.(() => { if (this.doc) this.anchored(() => { this.dress(this.epub); for (const s of this.drawn.values()) s.drop(); this.drawn.clear(); this.layout(); }); });
   }
-  private dress(book: Book): void {
+  private dress(book: Deep): void {
     this.styles?.drop(); this.styles = new BookStyles(book, this.contentEl.ownerDocument);
     this.watch?.disconnect(); this.watch = new (this.contentEl.win as Window & { ResizeObserver: typeof ResizeObserver }).ResizeObserver(() => { this.contentEl.win.requestAnimationFrame(() => { if (this.doc && this.contentEl.clientWidth && this.grown()) this.anchored(() => this.layout()); }); });
   }
   getViewType(): string { return BOOK; }
   getIcon(): string { return 'book-open'; }
   canAcceptExtension(ext: string): boolean { return ext === 'epub'; }
-  get epub(): Book { return this.doc as Book; }
+  get epub(): Deep { return this.doc as Deep; }
+  protected unpack(data: ArrayBuffer): Promise<Deep> { return Book.open(data); }
 
   protected async read(data: ArrayBuffer): Promise<Source> {
-    const book = await Book.open(data);
+    const book = await this.unpack(data);
     this.heights.clear(); this.aimed = null; this.set = { w: 0, room: 1 };
     this.dress(book);
     return book;
@@ -63,8 +66,11 @@ export class EpubView extends ReaderView {
   private grown(): boolean { return this.sections.some((s) => s.scale && Math.abs((this.heights.get(s.page) ?? 0) - s.sheet.getBoundingClientRect().height) > 0.5); }
   protected inked(): void { this.anchored(() => this.layout()); }
 
+  /** What the map on the right takes of a pane this wide. */
+  protected map(_width: number): number { return MAP; }
+
   protected layout(): void {
-    const l = this.look, width = this.scroll.clientWidth, room = Math.max(120, width - MAP - 2 * LEFT), takes = roomOf(l);
+    const l = this.look, width = this.scroll.clientWidth, map = this.map(width), room = Math.max(120, width - map - 2 * LEFT), takes = roomOf(l);
     const line = parseFloat(this.contentEl.ownerDocument.defaultView!.getComputedStyle(this.contentEl).getPropertyValue('--file-line-width')) || 700, w = Math.min(room, line * l.size * l.width);
     this.line1 = { usual: line * l.size, most: room };
     // What was seen at another width says how tall it is now, about.
@@ -78,7 +84,7 @@ export class EpubView extends ReaderView {
     for (const s of there) s.el.style.width = `${w}px`;
     for (const s of there) this.heights.set(s.page, s.measure(stamp));
     const seen = [...this.heights].reduce((n, [p, h]) => ({ h: n.h + h, y: n.y + this.sizes[p - 1].h }), { h: 0, y: 0 }), per = seen.y > 2000 ? seen.h / seen.y : this.font().em ** 2 * 0.85 * takes / BOOK_LOOK.line / w;
-    const left = Math.max(LEFT, (width - w) / 2 - 8), pages = this.sizes.map((s, i) => ({ left, w, h: this.heights.get(i + 1) ?? Math.max(40, s.h * per), scale: 1, crop: WHOLE })), { tops, total } = spread(pages, TOP, GAP);
+    const left = Math.max(LEFT, (width - w) / 2 - (map ? 8 : 0)), pages = this.sizes.map((s, i) => ({ left, w, h: this.heights.get(i + 1) ?? Math.max(40, s.h * per), scale: 1, crop: WHOLE })), { tops, total } = spread(pages, TOP, this.gap);
     this.dims = pages.map((p, i) => ({ ...p, top: tops[i] }));
     this.inner.style.height = `${total + this.scroll.clientHeight * 0.5}px`;
     for (const s of this.sections) s.place(this.dims[s.page - 1]);
@@ -88,7 +94,7 @@ export class EpubView extends ReaderView {
   // ---- how it is set: the same for every book ----
 
   private get look(): BookLook { return bookLook(this.host.data.book ?? { size: this.host.data.size }); }
-  private get grades(): Grades { const { font } = this.look; return gradesIn(font ? `"${font}"` : getComputedStyle(this.contentEl).getPropertyValue('--font-text') || 'serif', this.contentEl.ownerDocument); }
+  private get grades(): Grades { const { font } = this.look; return gradesIn(font ? `"${font}"` : getComputedStyle(this.contentEl).getPropertyValue('--font-interface') || 'sans-serif', this.contentEl.ownerDocument); }
   private keep(more: Partial<BookLook>): void {
     this.host.data.book = changed({ ...this.look, ...more });
     this.dressPaper(); this.anchored(() => this.layout());
@@ -161,7 +167,7 @@ export class EpubView extends ReaderView {
 
   protected count(): void { this.labels.of = (page, at) => this.epub.label(page, at); }
   /** The letter at a depth of a section. */
-  private spotAt(page: number, y: number): Spot {
+  protected spotAt(page: number, y: number): Spot {
     const s = this.sizes[page - 1], items = this.epub.text(page), want = y * s.h, item = Math.max(0, items.findLastIndex((t) => t.y <= want));
     return { item, offset: Math.max(0, Math.round(want - (items[item]?.y ?? 0))) };
   }

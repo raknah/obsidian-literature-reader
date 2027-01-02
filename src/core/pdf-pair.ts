@@ -1,5 +1,6 @@
 /** Which note belongs to a PDF (design 4.2). */
 import { isbn13 } from './pdf-identify.ts';
+import { keyFor } from './pdf-link.ts';
 import { eolOf, linesOf, propertiesEnd } from './pdf-lines.ts';
 import type { Change } from './pdf-callout.ts';
 
@@ -8,7 +9,7 @@ export interface NoteRef { path: string; pdf: string | null; kinds: string[]; li
 
 /** The first rule that gives exactly one note. */
 export function noteOf(pdf: string, notes: NoteRef[], folder: string | null): string | null {
-  const own = `${folder}/@${pdf.split('/').pop()!.replace(/\.(?:pdf|epub)$/i, '')}.md`;
+  const own = `${folder}/@${pdf.split('/').pop()!.replace(/\.(?:pdf|epub|tape)$/i, '')}.md`;
   for (const rule of [
     (n: NoteRef) => n.pdf === pdf,
     (n: NoteRef) => folder !== null && n.path === own,
@@ -42,10 +43,10 @@ export function noteWith(ids: string[], notes: NoteRef[]): string | null {
 
 /** Puts `pdf: "[[link]]"` into the properties and touches nothing else; null if something of your stands there. */
 export function withPdf(note: string, link: string): Change | null {
-  const name = /\.epub$/i.test(link) ? 'epub' : 'pdf', line = `${name}: ${JSON.stringify(`[[${link}]]`)}`, eol = eolOf(note), lines = linesOf(note), end = propertiesEnd(lines);
+  const name = keyFor(link), line = `${name}: ${JSON.stringify(`[[${link}]]`)}`, eol = eolOf(note), lines = linesOf(note), end = propertiesEnd(lines);
   if (end < 0) return { from: 0, to: 0, insert: `---${eol}${line}${eol}---${eol}` };
   for (let i = 1; i < end; i++) {
-    const l = lines[i], m = /^(pdf|epub):\s*(.*?)\s*$/.exec(l.text);
+    const l = lines[i], m = /^(pdf|epub|tape):\s*(.*?)\s*$/.exec(l.text);
     if (!m) continue;
     const empty = /^(?:""|''|null|~|\[\s*\])?$/.test(m[2]);
     // An empty line for the other kind says nothing.

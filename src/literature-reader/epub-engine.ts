@@ -3,16 +3,21 @@ import { packagePath, locked, readNav, readNcx, readPackage, resolve, type Entry
 import { depth, readSection, type Section } from '../core/epub-text.ts';
 import { all, first, oneLine, parseXml } from '../core/epub-xml.ts';
 import { Zip } from '../core/epub-zip.ts';
-import { isEpub } from '../core/pdf-link.ts';
+import { isEpub, isTape } from '../core/pdf-link.ts';
 import type { Printed } from '../core/pdf-pages.ts';
 import { Spaces } from '../core/pdf-spaces.ts';
 import { Vocabulary, type Spot, type TextItem } from '../core/pdf-text.ts';
 import type { Box } from '../core/pdf-trim.ts';
 import { Doc, DocError, type Heading, type Source } from './engine.ts';
+import { Recording } from './tape-engine.ts';
 
 const TYPES: Record<string, string> = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml', avif: 'image/avif' };
 const before = (a: Spot, b: Spot): boolean => a.item < b.item || (a.item === b.item && a.offset <= b.offset);
 const ROMAN = /^(?=[ivxlc])(?:x[cl]|l?x{0,3})?(?:i[xv]|v?i{0,3})$/i;
+
+/** What is shown as running text: a book, or what is said on a tape. */
+export type Deep = Source & { deep: true; about: { language?: string } } & Pick<Book, 'label' | 'text' | 'section' | 'part' | 'at' | 'paged' | 'printedAt'> & {
+  asset(from: string, href: string): ReturnType<Book['asset']>; face(): Promise<string | null> };
 
 export class Book implements Source {
   readonly deep = true;
@@ -139,5 +144,5 @@ export class Book implements Source {
   close(): void { this.parts = []; }
 }
 
-/** A PDF or an EPUB, by its name. */
-export const openSource = (name: string, data: ArrayBuffer): Promise<Source> => (isEpub(name) ? Book.open(data) : Doc.open(data));
+/** A PDF, an EPUB or a recording, by its name. */
+export const openSource = (name: string, data: ArrayBuffer): Promise<Source> => (isEpub(name) ? Book.open(data) : isTape(name) ? Recording.open(data) : Doc.open(data));

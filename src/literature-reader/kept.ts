@@ -36,7 +36,7 @@ export function keptRendered(el: HTMLElement, ctx: Pick<MarkdownPostProcessorCon
 }
 /** What gives it another colour: a link to a note in its line, or the tag of what is asked on cards. */
 function kind(callout: HTMLElement): void {
-  callout.toggleClass('pdfr-hl-tagged', Array.from(callout.querySelectorAll('.callout-title a.internal-link')).some((a) => !/\.(?:pdf|epub)/.test(a.getAttribute('data-href') ?? '')));
+  callout.toggleClass('pdfr-hl-tagged', Array.from(callout.querySelectorAll('.callout-title a.internal-link')).some((a) => !/\.(?:pdf|epub|tape)/.test(a.getAttribute('data-href') ?? '')));
   callout.toggleClass('pdfr-hl-spaced', Array.from(callout.querySelectorAll('a.tag')).some((a) => a.getAttribute('href') === '#spaced'));
 }
 /** Tags at the very end of a quotation: what they say is said by its line. */

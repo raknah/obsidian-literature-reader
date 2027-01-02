@@ -4,16 +4,22 @@
  */
 import { ItemView, Notice, Platform, type App, type TFile, type ViewStateResult, type WorkspaceLeaf } from 'obsidian';
 import { fits, identifiers, rank, searchWords, titleOf } from '../core/pdf-identify.ts';
-import { isEpub, SOURCE } from '../core/pdf-link.ts';
+import { isEpub, isTape, keyFor, kindFor, SOURCE } from '../core/pdf-link.ts';
+import { inOrder, ordered, SOUND, titleFrom, titleOfAll } from '../core/tape.ts';
+import { named, heard, videoIn, type Video } from '../core/youtube.ts';
+import { orderOf, type Tapes } from './tapes.ts';
+import { TapeWindow, type Guess } from './tape-window.ts';
 import { mentions, notesFor, noteWith, withPdf } from '../core/pdf-pair.ts';
 import { isPhoto } from '../core/pdf-ink.ts';
-import { change, coverPage, cslOf, fromEpub, keyed, oneBook, sameBook, typed, yearOf, type Csl } from '../core/reference.ts';
+import { change, coverPage, cslOf, fromEpub, keyed, oneBook, sameBook, spoken, typed, yearOf, type Csl } from '../core/reference.ts';
 import { nearest, words } from '../core/article.ts';
+import { speakers, type Person } from '../core/people.ts';
 import { DocError, type Source } from './engine.ts';
 import { Book, openSource } from './epub-engine.ts';
 import { ReferenceForm } from './form.ts';
 import { clean, join, soon, workOf, type Library, type Work } from './library.ts';
 import type { Pairs } from './pair.ts';
+import { otherwise, peopleIn, sayName } from './people.ts';
 import { ReaderView, VIEWS } from './view.ts';
 import { choose, looking, openWhich, type WhichOptions } from './which.ts';
 import { AddWindow, FindWindow, QuestionWindow } from './window.ts';
@@ -32,6 +38,8 @@ type Question = WhichView | QuestionWindow;
 
 /** How long the catalogues may take over a book that says itself what it is. */
 const BRIEFLY = 5000;
+
+const SEVERAL = 'Several files at once can only be the parts of one recording. Add books and papers one at a time.';
 
 /** You have not said yet which note it is, or the PDF still has a name no link can have. Your marks wait. */
 export class Unanswered extends Error {}
@@ -56,16 +64,16 @@ export class Adding {
   private open = new Map<TFile, { done: Promise<void>; ok(): void; no(e: Error): void }>();
   private refused = new Set<TFile>();
 
-  constructor(app: App, pairs: Pairs, writer: NoteWriter, lib: Library) { this.app = app; this.pairs = pairs; this.writer = writer; this.lib = lib; this.form = (heading, csl, save) => { new ReferenceForm(app, heading, csl, save).open(); }; this.seek = (heading, o) => { const w = new FindWindow(app, heading, o); w.open(); return () => w.close(); }; }
+  constructor(app: App, pairs: Pairs, writer: NoteWriter, lib: Library) { this.app = app; this.pairs = pairs; this.writer = writer; this.lib = lib; this.form = (heading, csl, save) => { new ReferenceForm(app, heading, csl, save, this.people()).open(); }; this.seek = (heading, o) => { const w = new FindWindow(app, heading, o); w.open(); return () => w.close(); }; }
 
   /** The ribbon button: a work by its title or number, or a PDF. */
   window(): void {
     const fail = (e: unknown): void => { console.error('Literature Reader', e); new Notice(`The note could not be made: ${(e as Error).message}`, 10000); };
     new AddWindow(this.app, {
       notes: (q) => notesFor(q, this.own(() => true)).map((n) => ({ path: n.path, name: n.name })), search: (q, show) => this.lib.search(q, show),
-      onPdf: () => this.pick(), onDrop: (f) => { this.addPdf(f).catch(fail); }, onNote: (path, pdf) => { const n = this.file(path)!; (pdf ? this.attach(n, pdf) : this.show(n)).catch(fail); }, onWork: (w, pdf) => this.addWork(w, pdf).then(() => {}, fail),
+      onPdf: () => this.pick(), onDrop: (files) => { this.addFiles(files).catch(fail); }, onVideo: (v) => { this.video(v); }, onNote: (path, pdf) => { const n = this.file(path)!; (pdf ? this.attach(n, pdf) : this.show(n)).catch(fail); }, onWork: (w, pdf) => this.addWork(w, pdf).then(() => {}, fail),
       onHand: (pdf) => this.form('New reference', { type: 'book', title: '', author: [] }, (csl) => this.addWork(workOf(csl), pdf)),
-      fromDisk: (then) => this.fromDisk(then), ready: (f) => this.ready(f),
+      fromDisk: (then) => this.fromDisk((all) => then(all[0])), ready: (f) => this.ready(f),
     }).open();
   }
   /** A work: the note you have, or a new one with its cover; with the PDF you gave along, or without one. */
@@ -76,11 +84,13 @@ export class Adding {
       const key = this.key(w.key), file = await this.keep(pdf, this.lib.fileFor(w, key)), note = await this.lib.create(w, key, file, await this.cover(w, file));
       this.pairs.told.set(file, note);
       await this.together(note, file, w.title, pdf);
+      this.askWho(note, w);
       return note;
     }
     if (there) { new Notice('You have this one already.'); await this.show(there); return there; }
     const note = await this.lib.create(w, this.key(w.key), null, await this.cover(w));
     await this.show(note);
+    this.askWho(note, w);
     return note;
   }
   /** The PDF of a note that has none: the button above the note, the command, or the window. */
@@ -92,7 +102,7 @@ export class Adding {
       if (has) { new Notice(`${plain(note)} already has its ${kind(has.path)}. Nothing was added.`, 10000); await this.show(note); return; }
       if (this.taken(pdf, note)) return;
       // Asked before anything is copied: something may stand in `pdf` that leads nowhere.
-      if (!withPdf(this.writer.view(note)?.editor.getValue() ?? await this.app.vault.read(note), pdf.name)) { new Notice(`The property ${isEpub(pdf.name) ? 'epub' : 'pdf'} of ${plain(note)} is not empty, but its file is not in the vault. Clear it first. Nothing was added.`, 10000); await this.show(note); return; }
+      if (!withPdf(this.writer.view(note)?.editor.getValue() ?? await this.app.vault.read(note), pdf.name)) { new Notice(`The property ${keyFor(pdf.name)} of ${plain(note)} is not empty, but its file is not in the vault. Clear it first. Nothing was added.`, 10000); await this.show(note); return; }
       const says = this.saysOf(note), key = clean(says?.id ?? '') || this.idOf(note) || plain(note).replace(/^@/, ''), w = says && workOf(says);
       const file = await this.keep(pdf, this.lib.fileFor(w, key));
       if (await this.link(file, note)) { await this.whole(note, file, pdf.facts.own ? workOf(pdf.facts.own) : w); await this.together(note, file, this.titled(note), pdf); }
@@ -101,7 +111,7 @@ export class Adding {
   private attaching = new Set<TFile>();
   /** From the Mac's window straight to a note. */
   pickFor(note: TFile): void {
-    this.fromDisk((f) => { this.ready(f).then((r) => (r ? this.attach(note, r) : undefined)).catch((e) => { console.error('Literature Reader', e); new Notice(`${f.name} could not be added: ${(e as Error).message}`, 10000); }); });
+    this.fromDisk((all) => { const f = all[0]; if (all.every((x) => SOUND.test(x.name))) { this.tape(all, note); return; } if (all.length > 1) { new Notice(SEVERAL, 10000); return; } this.ready(f).then((r) => (r ? this.attach(note, r) : undefined)).catch((e) => { console.error('Literature Reader', e); new Notice(`${f.name} could not be added: ${(e as Error).message}`, 10000); }); });
   }
   /** The same file is the PDF of another note. */
   private taken(pdf: Ready, note: TFile | null): boolean {
@@ -121,7 +131,7 @@ export class Adding {
   private async together(note: TFile, file: TFile, title: string, pdf: Ready): Promise<void> {
     await this.show(note);
     if (!Platform.isMobile) await this.pairs.read(file, this.pairs.showing('markdown', note)[0] ?? null);
-    if (title && pdf.facts.pages.some((p) => p.trim()) && !fits(title, pdf.facts.pages)) new Notice(`${pdf.name} was added, but its first pages do not name “${title}”. If it is the wrong one, clear ${isEpub(file.path) ? 'epub' : 'pdf'} in the properties of the note.`, 12000);
+    if (title && pdf.facts.pages.some((p) => p.trim()) && !fits(title, pdf.facts.pages)) new Notice(`${pdf.name} was added, but its first pages do not name “${title}”. If it is the wrong one, clear ${keyFor(file.path)} in the properties of the note.`, 12000);
     else if (Platform.isMobile) new Notice(`${plain(note)} has its ${kind(file.path)} now.`);
   }
   private async show(note: TFile): Promise<void> {
@@ -140,6 +150,24 @@ export class Adding {
     let n = 1, cover = await d.look!(1, isPhoto);
     if (!cover) { n = coverPage((await this.factsOf(pdf)).pages); if (n > 1) cover = await d.look!(n, isPhoto); }
     return { data: await d.picture(n, { x: 0, y: 0, w: 1, h: 1 }), cover };
+  }
+  /** Whom your notes know: read once for each window, and only when it is asked. */
+  private people(): () => Person[] { let all: Person[] | null = null; return () => (all ??= peopleIn(this.app)); }
+  /** A catalogue names an author otherwise than your notes do. It says so and changes nothing until you press it: two people may have such names. */
+  private askWho(note: TFile, w: Work): void {
+    const all = otherwise(w.authors, peopleIn(this.app)).slice(0, 3);
+    if (!all.length) return;
+    const shut = new Notice(createFragment((f) => {
+      for (const x of all) sayName(f.createDiv(), `${x.said} may be ${x.name} in your notes.`, `Use ${x.name}`, () => { shut.hide(); this.renameAuthor(note, x.said, x.name).catch((e) => { console.error('Literature Reader', e); new Notice(`The name was not changed: ${(e as Error).message}`, 10000); }); });
+    }), 20000);
+  }
+  /** One author of a note gets the name that your notes have for them, in the property and in the citation. */
+  async renameAuthor(note: TFile, from: string, to: string): Promise<void> {
+    await this.writer.view(note)?.save();
+    await this.app.fileManager.processFrontMatter(note, (p: Record<string, unknown>) => {
+      const was = cslOf({ id: plain(note), ...p });
+      if (was) for (const [k, v] of Object.entries(change(p, was, { ...was, author: was.author?.map((a) => (spoken(a) === from ? typed(to)[0] : a)) }))) if (v !== null || k in p) p[k] = v;
+    });
   }
   /** The form for a note that is there. */
   edit(note: TFile): void {
@@ -168,20 +196,23 @@ export class Adding {
     });
   }
 
-  pick(): void { this.fromDisk((x) => { this.addPdf(x).catch((e) => { console.error('Literature Reader', e); new Notice(`${x.name} could not be added: ${(e as Error).message}`, 10000); }); }); }
-  /** The Mac's own window, or Files on a phone. */
-  fromDisk(then: (f: File) => void): void {
+  pick(): void { this.fromDisk((all) => { this.addFiles(all).catch((e) => { console.error('Literature Reader', e); new Notice(`${all[0].name} could not be added: ${(e as Error).message}`, 10000); }); }); }
+  /** The computer's own window, or that of the files on a phone. */
+  fromDisk(then: (files: File[]) => void): void {
     const f = activeWindow.createEl('input');
-    f.type = 'file'; f.accept = 'application/pdf,.pdf,application/epub+zip,.epub';
+    f.type = 'file'; f.multiple = true; f.accept = Platform.isAndroidApp ? 'application/pdf,application/epub+zip,audio/*' // Android drops an ending it does not know, and greys out a file whose kind is not the one it takes the ending for
+      : Platform.isMobile ? '.pdf,.epub,.mp3,.m4a,.m4b,.wav,.aac,.aif,.aiff,.caf,.flac,.ogg,.opus,.amr' // at `audio/*`, as at a film, iOS first asks whether you mean a photo
+      : 'application/pdf,.pdf,application/epub+zip,.epub,audio/*,.wav,.mp3,.m4a,.m4b,.aac,.aif,.aiff,.caf,.flac,.ogg,.opus,.wma,.amr,.mp4,.mov';
     // On the page while it is asked: a phone may forget one that is not.
     f.hidden = true; activeDocument.body.appendChild(f);
     for (const e of ['change', 'cancel']) f.addEventListener(e, () => f.remove());
-    f.addEventListener('change', () => { const x = f.files?.[0]; if (x) then(x); });
+    f.addEventListener('change', () => { const all = [...(f.files ?? [])]; if (all.length) then(all); });
     f.click();
   }
 
   /** Reads a file before anything is copied; null, and you are told why, if it cannot be used. */
   async ready(file: File): Promise<Ready | null> {
+    if (SOUND.test(file.name)) { new Notice('A recording is added by itself: clear the field, then drop it here again.', 10000); return null; }
     const data = await file.arrayBuffer(), no = (why: string): void => { new Notice(`${file.name} ${why} Nothing was added.`, 10000); };
     const head = new TextDecoder('latin1').decode(data.slice(0, 1024)), name = head.includes('%PDF') ? 'x.pdf' : head.startsWith('PK') && isEpub(file.name) ? 'x.epub' : null;
     if (!name) { no('is not a PDF or an EPUB.'); return null; }
@@ -193,7 +224,105 @@ export class Adding {
     return { name: file.name, data, facts, twin: await this.twin(data) };
   }
 
+  // ---- recordings
+
+  tapes: Tapes | null = null;
+  /** What you gave for the last one. */
+  last: { get(): { terms: string; speaker: string }; set(terms: string, speaker: string): void } = { get: () => ({ terms: '', speaker: '' }), set: () => {} };
+  /** For the tests. */
+  whereIs: (f: File) => string = diskPath;
+  /** A recording: what it is called is asked, the rest happens by itself. `note`: the one it goes to. */
+  tape(given: File | File[], note: TFile | null = null): TapeWindow | null {
+    const all = inOrder([given].flat()), file = all[0];
+    // A phone keeps the recording in the vault, and the Mac writes it down when it has come there.
+    const far = Platform.isMobile, why = far ? null : this.tapes?.missing(), places: (string | File)[] = why ? [] : all.map((f) => (far ? f : this.whereIs(f))), lost = places.findIndex((p) => !p), has = note && this.pairs.pdfOf(note);
+    if (!this.tapes || why) { new Notice(why ?? 'Recordings cannot be added here.', 12000); return null; }
+    if (lost >= 0) { new Notice(`${all[lost].name} is not on a disk of this computer. Save it there first.`, 10000); return null; }
+    if (has) { new Notice(`${plain(note)} already has its ${kind(has.path)}. Nothing was added.`, 10000); return null; }
+    const { terms, speaker } = this.last.get(), says = all.length > 1 ? null : named(file.name), w = new TapeWindow(this.app, { files: all.map((f) => f.name), title: all.length > 1 ? titleOfAll(all.map((f) => f.name)) : says?.title || titleFrom(file.name), speaker: says?.speaker || speaker, year: says?.year ?? '', terms, whisper: this.tapes.whisper(), people: this.people(), ...(note ? { note: plain(note) } : {}), save: (o, far) => this.addTape(o.order.map((i) => places[i]), o.order.map((i) => all[i].name), o, note, far) });
+    w.open();
+    return w;
+  }
+  /** Its note and its place are there at once; the transcript comes while you do something else. */
+  async addTape(given: string | File | (string | File)[], names: string | string[], o: { title: string; speaker: string; year: string; terms: string; whisper?: boolean }, note: TFile | null = null, far: (part: number) => boolean = () => true): Promise<TFile> {
+    if (!this.tapes) throw new Error('Recordings cannot be added here.');
+    const from = [given].flat(), called = [names].flat(), name = called[0], source = called.length > 1 ? `${name} and ${called.length - 1} more` : name;
+    this.last.set(o.terms || this.last.get().terms, note ? this.last.get().speaker : o.speaker);
+    const says = note && this.saysOf(note), w = says ? workOf(says) : workOf({ id: '', type: 'speech', title: o.title || (note ? plain(note) : titleFrom(name)), author: typed(speakers(o.speaker)), ...(o.year ? { issued: { 'date-parts': [[Number(o.year)]] } } : {}) } as Csl);
+    const key = note ? clean(says?.id ?? '') || this.idOf(note) || plain(note).replace(/^@/, '') : this.key(w.key), to = this.lib.fileFor(w, key);
+    await this.lib.folderFor(to.slice(0, to.lastIndexOf('/')));
+    const at = await this.lib.free(to, '.tape'), paths: string[] = [];
+    // The sound first: an order without it could not be carried out.
+    const whole = from.reduce((n, f) => n + (typeof f === 'string' ? 0 : f.size), 0), copies: TFile[] = [];
+    for (const [i, f] of from.entries()) {
+      if (typeof f === 'string') { paths.push(f); continue; }
+      const near = await this.lib.free(`${at.slice(0, -5)} as recorded${i ? ` ${i + 1}` : ''}`, `.${/\.(\w+)$/.exec(called[i])?.[1].toLowerCase() ?? 'm4a'}`), before = from.slice(0, i).reduce((n, x) => n + (x as File).size, 0);
+      try {
+        const copy = await this.app.vault.createBinary(near, await f.slice(0, PIECE).arrayBuffer()); copies.push(copy);
+        for (let n = PIECE; n < f.size; n += PIECE) { if (!far((before + n) / whole)) throw new Error(`${called[i]} was not added.`); await this.app.vault.appendBinary(copy, await f.slice(n, n + PIECE).arrayBuffer()); }
+      } catch (e) {
+        // Half a recording is of no use, and it is only the copy.
+        for (const c of copies) await this.app.vault.delete(c).catch(() => {});
+        throw e;
+      }
+      paths.push(near.split('/').pop()!);
+    }
+    const file = await this.app.vault.create(at, ordered(source, orderOf(paths[0], 'en-US', o, paths.slice(1), called)));
+    let own = note;
+    if (note) { if (!await this.link(file, note)) { await this.app.fileManager.trashFile(file); throw new Error(`The property tape of ${plain(note)} is not empty.`); } } else own = await this.lib.create(w, key, file, null);
+    this.pairs.told.set(file, own!);
+    if (!Platform.isMobile) void this.tapes.start(file);
+    await this.pairs.read(file, null);
+    if (Platform.isPhone) return file;
+    const leaf = this.pairs.showing(VIEWS, file)[0];
+    if (leaf) await this.pairs.open(leaf, own!);
+    return file;
+  }
+
+  // ---- a lecture that is only a link yet
+
+  /** The note about a video: one that has its address as its own before one that only says it is from there. */
+  noteOfVideo(id: string): TFile | null {
+    const all = this.app.vault.getMarkdownFiles().filter((n) => { const p = this.app.metadataCache.getFileCache(n)?.frontmatter; return !!p && videoIn(p)?.id === id; });
+    return all.find((n) => this.pairs.pdfOf(n)) ?? all.find((n) => this.idOf(n)) ?? all[0] ?? null;
+  }
+  /** Asks what the lecture is called, with what YouTube says as a guess. `note`: one that was shared into the vault. */
+  video(v: Video, note: TFile | null = null): TapeWindow | null {
+    const there = this.noteOfVideo(v.id);
+    if (there && there !== note) { new Notice(note ? `${plain(there)} is the note of this lecture already.` : 'You have a note of this lecture already.'); void this.show(there); if (note || this.idOf(there) || this.pairs.pdfOf(there)) return null; }
+    // One that you shared before, or has from long ago: this link makes it whole.
+    note ??= there;
+    const has = note && cslOf({ id: 'x', title: plain(note), ...this.app.metadataCache.getFileCache(note)?.frontmatter }), his = has?.author?.map(spoken).join(', ') ?? '';
+    let channel = '';
+    const guess = this.lib.video(v).then((got): Guess => {
+      if (got === 'gone') return { say: 'YouTube shows no such video. It may be private or gone; you can still fill in its note by hand.' };
+      channel = got.channel;
+      const h = heard(got.title, got.channel);
+      // Who shared it is not who speaks.
+      return his && flat(his) !== flat(got.channel) ? { ...h, speaker: his } : h;
+    }, (): Guess => ({ say: 'YouTube cannot be reached. Fill in the note by hand, or try again later.' }));
+    const w = new TapeWindow(this.app, { files: [], title: (has?.title ?? '').replace(/ - YouTube$/, ''), speaker: his, year: String((has && yearOf(has)) ?? ''), terms: '', whisper: 'no', people: this.people(), link: { heading: note ? 'Make this a lecture note' : 'Add a lecture', guess }, save: (o) => this.addVideo(v, { ...o, channel }, note) });
+    w.open();
+    return w;
+  }
+  async addVideo(v: Video, o: { title: string; speaker: string; year: string; channel: string }, note: TFile | null = null): Promise<TFile> {
+    const w = workOf({ id: '', type: 'speech', title: o.title, author: typed(speakers(o.speaker)), URL: v.url, ...(o.channel ? { publisher: o.channel } : {}), ...(o.year ? { issued: { 'date-parts': [[Number(o.year)]] } } : {}) } as Csl);
+    if (!note) { const made = await this.lib.create(w, this.key(w.key), null, null); await this.show(made); return made; }
+    const all = this.lib.properties(w, this.key(w.key, note), null, null, note.basename), none = (x: unknown): boolean => x === null || x === undefined || (typeof x === 'string' ? !x.trim() : Array.isArray(x) && x.every(none));
+    await this.app.fileManager.processFrontMatter(note, (p: Record<string, unknown>) => {
+      const was = cslOf({ id: 'x', title: 'x', ...p }), same = flat(was?.author?.map(spoken).join(' ') ?? '') === flat(o.speaker);
+      // What you have just said stands; of the rest only what is empty is filled.
+      for (const [k, x] of Object.entries(all)) if (k === 'title' || (k === 'year' && x) || (k === 'author(s)' && x && !same) || !(k in p) || (none(p[k]) && !none(x))) p[k] = x;
+    });
+    return note;
+  }
+
+  /** What you chose or dropped: one book or paper, or the files of one recording. */
+  async addFiles(files: File[]): Promise<void> {
+    if (files.every((f) => SOUND.test(f.name))) this.tape(files); else if (files.length > 1) new Notice(SEVERAL, 10000); else await this.addPdf(files[0]);
+  }
   async addPdf(file: File): Promise<void> {
+    if (SOUND.test(file.name)) { this.tape(file); return; }
     const got = await this.ready(file);
     if (!got) return;
     const { data, facts, twin } = got;
@@ -424,6 +553,7 @@ export class Adding {
     await this.move(pdf, this.lib.fileFor(w, key));
     const note = await this.lib.create(w, key, pdf, await this.cover(w, pdf, ask));
     await this.beside(pdf, note, true, was);
+    this.askWho(note, w);
     return note;
   }
   /** Title only; *Find the reference* fills in the rest. */
@@ -432,7 +562,7 @@ export class Adding {
   private async bare(pdf: TFile, title: string): Promise<TFile> {
     const { folder } = this.lib, link = this.app.metadataCache.fileToLinktext(pdf, '');
     await this.lib.folderFor(folder);
-    const note = await this.app.vault.create(await this.lib.free(join(folder, clean(title) || 'Untitled'), '.md'), `---\ntitle: ${JSON.stringify(title)}\n${isEpub(pdf.path) ? 'epub' : 'pdf'}: ${JSON.stringify(`[[${link}]]`)}\n---\n\n# [[${link}|${isEpub(pdf.path) ? 'EPUB' : 'PDF'}]]\n\n`);
+    const note = await this.app.vault.create(await this.lib.free(join(folder, clean(title) || 'Untitled'), '.md'), `---\ntitle: ${JSON.stringify(title)}\n${keyFor(pdf.path)}: ${JSON.stringify(`[[${link}]]`)}\n---\n\n# [[${link}|${kindFor(pdf.path)}]]\n\n`);
     await this.beside(pdf, note, true);
     return note;
   }
@@ -605,8 +735,14 @@ export class WhichView extends ItemView {
   async onClose(): Promise<void> { this.stop?.(); if (this.pdf && !this.done) this.adding.closed(this.pdf); }
 }
 
-const endOf = (name: string): string => (isEpub(name) ? '.epub' : '.pdf');
+/** Bytes that are in memory at once while a phone copies a recording into the vault: one of several hours would not fit as a whole. */
+const PIECE = 8e6;
+const endOf = (name: string): string => `.${keyFor(name)}`;
 /** What a file is called in what you are told. */
-const kind = (name: string): string => (isEpub(name) ? 'EPUB' : 'PDF');
+const kind = (name: string): string => (isTape(name) ? 'recording' : kindFor(name));
+/** Where a file you chose or dropped lies: Electron tells it, a browser does not. */
+function diskPath(f: File): string {
+  try { return (window as unknown as { require?(n: 'electron'): { webUtils?: { getPathForFile(f: File): string } } }).require?.('electron').webUtils?.getPathForFile(f) ?? (f as unknown as { path?: string }).path ?? ''; } catch { return ''; }
+}
 const plain = (f: { path: string }): string => f.path.split('/').pop()!.replace(/\.md$/, '');
 const flat = (s: string): string => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');

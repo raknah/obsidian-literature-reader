@@ -41,7 +41,7 @@ export interface PenOptions {
   /** Set when a highlight is being changed; then what you do is done at once. `words`: what you wrote about it, and where. */
   now?: { color: string; concepts: string[]; words?: { text: string; note: string; go(): void }[] };
   onMark(m: Marking): void; onTag?(t: Tag, on: boolean): void; onWords?(words: string): void; /** The quotation of a highlight that is there, and what you typed: into `note`. */ onQuote?: (words: string) => void; onQuoted?(q: Quoting): void;
-  onRemove?: () => void; onShow?: () => void; onReference?: () => void; onSource?: () => void; onClose?(): void;
+  onRemove?: () => void; onShow?: () => void; onReference?: () => void; onSource?: () => void; /** A transcript: what stands there is not what was said. */ onCorrect?: () => void; onClose?(): void;
 }
 export interface Pen {
   /** For the keyboard reminder: what the keys do now, in its fields or on the page. */ keys(): Keys;
@@ -107,6 +107,7 @@ export function openPen(o: PenOptions): Pen {
     setIcon(b, icon);
     b.addEventListener('click', () => { run(); close(); });
   };
+  if (o.onCorrect) act('Correct the words', 'pencil', () => { if (!held()) o.onCorrect!(); });
   if (o.onShow) act('Show in note', 'file-text', o.onShow);
   if (o.onRemove) act('Remove', 'trash-2', o.onRemove);
 
@@ -203,14 +204,16 @@ export function openPen(o: PenOptions): Pen {
   // A press on a button leaves the keyboard in the field you type in.
   el.addEventListener('mousedown', (e) => { if (!(e.target as HTMLElement).closest('input, textarea, .pdfr-live')) e.preventDefault(); });
 
+  /** What Obsidian's own bar covers at the bottom of a phone. */
+  function foot(): number { const s = o.into.querySelector?.('.pdfr-scroll'); return s ? parseFloat(s.win?.getComputedStyle?.(s).scrollPaddingBottom ?? '') || 0 : 0; }
   /** Whether the pen fits below the passage, and as much again as it may still grow; if it fits above no better, below too. */
   function roomy(more: number): boolean {
-    const h = (el.offsetHeight || 44) + more, below = o.into.clientHeight - 10 - o.at.bottom - 9;
+    const h = (el.offsetHeight || 44) + more, below = o.into.clientHeight - foot() - 10 - o.at.bottom - 9;
     return below >= h || (more > 0 && o.at.top - 15 < h && below >= o.at.top - 15);
   }
   /** Below the passage, so that what was read stays in view; above it when there is no room; always in the pane. */
   function place(): void {
-    const W = o.into.clientWidth, H = o.into.clientHeight, w = el.offsetWidth || 240, h = el.offsetHeight || 44;
+    const W = o.into.clientWidth, H = o.into.clientHeight - foot(), w = el.offsetWidth || 240, h = el.offsetHeight || 44;
     const x = Math.min(Math.max(o.at.right - w / 2, 12), Math.max(12, W - w - 58));
     let y = (side ? side === 'below' : roomy(0)) ? o.at.bottom + 9 : o.at.top - h - 9;
     if (y < 6 && !side) y = Math.min(o.at.bottom, H - 10) - h - 9;
@@ -233,7 +236,7 @@ export function openPen(o: PenOptions): Pen {
       const n = Math.min(o.colors.length, 9), names = n < 5 ? o.colors.map((c) => c.name).join(', ') : 'Highlight', free = !held();
       return [
         [...(n ? [[names, n > 1 ? `1..${n}` : '1']] as Row[] : []), [form ? 'Tags and comment' : 'Tag or comment', 'Tab'], ...quote],
-        [...(o.lines ? [['What the author quotes', 'q']] as Row[] : []), ...(word ? [['Keep the word', 'w']] as Row[] : []), ...(o.onReference && free ? [['Only a link in the note', 'l']] as Row[] : []), ...(o.onSource && free ? [['A note of the source', 's']] as Row[] : [])],
+        [...(o.lines ? [['What the author quotes', 'q']] as Row[] : []), ...(word ? [['Keep the word', 'w']] as Row[] : []), ...(o.onReference && free ? [['Only a link in the note', 'l']] as Row[] : []), ...(o.onSource && free ? [['A note of the source', 's']] as Row[] : []), ...(o.onCorrect && free ? [['Correct the words', 'e']] as Row[] : [])],
         [['Close the pen', 'Escape']],
       ];
     },
@@ -244,7 +247,7 @@ export function openPen(o: PenOptions): Pen {
       if (k === '[' || k === 'Tab') { write(); return true; }
       if (k === 'q' && o.lines) { turn(); return true; }
       if (k === 'w' && word) { word.press(); return true; }
-      const go = k === 'l' ? o.onReference : k === 's' ? o.onSource : undefined;
+      const go = k === 'l' ? o.onReference : k === 's' ? o.onSource : k === 'e' ? o.onCorrect : undefined;
       if (go && !held()) { go(); close(); return true; }
       const c = /^[1-9]$/.test(k) ? o.colors[Number(k) - 1] : undefined;
       if (!c) return false;
@@ -317,7 +320,7 @@ export const ALL = 'all of it';
 
 interface Item { text: string; small?: string; isNew?: boolean; run(): void }
 /** Names below a field: the arrows move, `take` does what the marked one says. */
-export function menu(el: HTMLElement, drawn: () => void): { show(items: Item[], at?: number): void; step(key: string): boolean; take(): boolean; open(): boolean } {
+export function menu(el: HTMLElement, drawn: () => void): { show(items: Item[], at?: number): void; step(key: string): boolean; take(): boolean; open(): boolean; marked(): boolean } {
   let items: Item[] = [], at = -1;
   const draw = (): void => {
     el.empty();
@@ -340,6 +343,7 @@ export function menu(el: HTMLElement, drawn: () => void): { show(items: Item[], 
     },
     take() { const x = items[at]; x?.run(); return !!x; },
     open: () => items.length > 0,
+    marked: () => at >= 0,
   };
 }
 

@@ -94,12 +94,12 @@ export class Card {
   }
   /** Every font in its own letters. Any other can be named. */
   fonts(now: string, take: (font: string) => void): void {
-    this.fold('Font', now || 'As my notes', () => {
+    this.fold('Font', now || 'As the app', () => {
       const there = FACES.filter((f) => installed(f, this.el!.ownerDocument)), list = this.el!.createDiv({ cls: 'pdfr-look-fonts', attr: { role: 'group', 'aria-label': 'Font' } });
       for (const f of ['', ...(now && !there.includes(now) ? [now] : []), ...there]) {
-        const b = this.button(list, `font ${f}`, () => take(f), { text: f || 'As my notes', cls: f === now ? 'is-on' : '' });
+        const b = this.button(list, `font ${f}`, () => take(f), { text: f || 'As the app', cls: f === now ? 'is-on' : '' });
         b.setAttr('aria-pressed', String(f === now));
-        b.style.fontFamily = f ? `"${f}"` : 'var(--font-text)';
+        b.style.fontFamily = f ? `"${f}"` : 'var(--font-interface)';
       }
       const form = this.el!.createEl('form', { cls: 'pdfr-look-other' }), i = form.createEl('input', { type: 'text', attr: { placeholder: 'Another font, by its name', 'aria-label': 'Another font, by its name', spellcheck: 'false', autocomplete: 'off' } }), why = form.createEl('small', { attr: { role: 'status' } });
       i.addEventListener('input', () => why.setText(''));

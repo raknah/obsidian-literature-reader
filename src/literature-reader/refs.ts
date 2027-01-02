@@ -17,7 +17,7 @@ const PIECE = /(`+)(?!`)[\s\S]*?[^`]\1(?!`)|`+|[!\\]\[|\[\[([^[\]|\n]+?)\\?\|([^
 /** The links of a whole note to be drawn so: only from its top is it known what is properties or code. A link the selection touches shows its source, and is left alone. */
 export function findRefs(text: string, selection: readonly Ref[] = []): Ref[] {
   const out: Ref[] = [];
-  if (!/\.(?:pdf|epub)/i.test(text)) return out;
+  if (!/\.(?:pdf|epub|tape)/i.test(text)) return out;
   let at = /^---\n[\s\S]*?\n---(?:\n|$)/.exec(text)?.[0].length ?? 0, fence = '', blank = true, list = false, code = false;
   for (const line of text.slice(at).split('\n')) {
     const bare = line.replace(/^(?:\s*>)+ ?/, ''), mark = /^\s*(`{3,}|~{3,})(.*)$/.exec(bare);

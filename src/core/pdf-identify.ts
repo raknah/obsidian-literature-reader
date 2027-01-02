@@ -32,7 +32,7 @@ function trimDoi(s: string): string {
   }
 }
 
-const plainName = (file: string): string => file.replace(/\.(?:pdf|epub)$/i, '').replace(/[_\s-]*\btext$/i, '').replace(/\(\d\)/g, ' ').replace(/_text\b/gi, ' ').replace(/([\p{L}\p{N}])_ /gu, '$1: ').replace(/\([^)]*\d{4}[^)]*\)|\[[^\]]*\]/g, ' ').replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
+const plainName = (file: string): string => file.replace(/\.(?:pdf|epub|tape)$/i, '').replace(/[_\s-]*\btext$/i, '').replace(/\(\d\)/g, ' ').replace(/_text\b/gi, ' ').replace(/([\p{L}\p{N}])_ /gu, '$1: ').replace(/\([^)]*\d{4}[^)]*\)|\[[^\]]*\]/g, ' ').replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
 const says = (s: string): boolean => (s.match(/\p{L}{3,}/gu) ?? []).length >= 2 && !/^(?:1-s2|download|scan|untitled|document|main|microsoft word)\b/i.test(s) && !/\.(?:tex|docx?|indd|dvi|pages|rtf|qxd)\b/i.test(s) && !/\d{6,}/.test(s);
 /** Surnames in "F. William Lawvere, Stephen H. Schanuel", "Alon, U." and the like. */
 const surnames = (s: string): string[] => s.split(/,|;|&| and /).map((p) => p.trim().split(/\s+/).filter((w) => /^\p{L}[\p{L}'’-]{2,}$/u.test(w)).at(-1) ?? '').filter(Boolean).slice(0, 3);
@@ -60,7 +60,7 @@ export function searchWords(o: { file: string; title?: string; author?: string; 
 
 /** What a note is called while the work is not known. */
 export function titleOf(o: { file: string; title?: string; firstPage: string }): string {
-  return named(o.file)?.what ?? (o.title && says(o.title) ? o.title.trim() : o.file.replace(/\.(?:pdf|epub)$/i, ''));
+  return named(o.file)?.what ?? (o.title && says(o.title) ? o.title.trim() : o.file.replace(/\.(?:pdf|epub|tape)$/i, ''));
 }
 
 const flat = (s: string): string[] => accents(s).normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/-\s*\n\s*/g, '').split(/[^\p{L}\p{N}]+/u).filter(Boolean);

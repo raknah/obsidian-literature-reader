@@ -128,7 +128,7 @@ export class Foot {
     const row = into.createDiv({ cls: `pdfr-passage${now.open.has(key) ? ' is-open' : ''}` });
     row.style.borderColor = hex; row.dataset.key = key;
     row.createSpan({ cls: 'pdfr-where', text: found.label.replace(/^p /, '') });
-    const side = row.createDiv({ cls: 'pdfr-side' }), link = found.links[0], says = side.createEl('button', { cls: 'pdfr-says', attr: { 'aria-label': link ? `Open ${source.extension === 'epub' ? 'the book' : 'the PDF'} at ${found.label}` : `Open ${note.basename} at the passage` } }), body = says.createDiv({ cls: 'pdfr-quote' });
+    const side = row.createDiv({ cls: 'pdfr-side' }), link = found.links[0], says = side.createEl('button', { cls: 'pdfr-says', attr: { 'aria-label': link ? `Open ${source.extension === 'epub' ? 'the book' : source.extension === 'tape' ? 'the recording' : 'the PDF'} at ${found.label}` : `Open ${note.basename} at the passage` } }), body = says.createDiv({ cls: 'pdfr-quote' });
     says.addEventListener('click', () => void (link ? this.host.pairs.read(source, leaf, formatLink({ ...link, path: '' })) : this.host.openAt(note, found.from, found.to)));
     quoteInto(this.app, body, found, note);
     for (const w of words) {

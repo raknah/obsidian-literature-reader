@@ -169,6 +169,9 @@ export class Selecting {
     this.v.picked(this.now!);
   }
 
+  /** Chosen for you: a passage that was just said. */
+  take(p: Picked): void { this.now = p; this.ends = null; this.draw(); this.v.picked(p); }
+
   clear(): void { this.now = null; this.ends = null; this.erase(); }
 }
 

@@ -205,7 +205,7 @@ test('a DOI and its PDF together: one note with the PDF under its key, side by s
 });
 test('the PDF comes later: only the property is written, the file has the citekey, and it opens beside the note', async () => {
   lib.text = (n) => (n === 1 ? PAPER : 'text'); const s = start({}, { 'lit/@noel2025common.md': OWN }), n = s.app.file('lit/@noel2025common.md'); s.app.show(n.path);
-  s.p.adding.fromDisk = (then: any) => then(file('download (3).pdf')); s.p.adding.pickFor(n); await rest(20);
+  s.p.adding.fromDisk = (then: any) => then([file('download (3).pdf')]); s.p.adding.pickFor(n); await rest(20);
   assert.deepEqual(s.paths(), [AT, n.path]); assert.equal(s.note(n.path).editor.getValue(), OWN.replace('\n---\n\nHis', '\npdf: "[[noel2025common.pdf]]"\n---\n\nHis'));
   assert.equal(shown(s), AT); assert.equal(s.which(), undefined); assert.equal(sent.length, 0); assert.deepEqual(notices, []);
   s.app.all.get(n.path).text = s.note(n.path).editor.getValue(); // saved

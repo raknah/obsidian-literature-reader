@@ -4,7 +4,7 @@ import { fences, linesOf, propertiesEnd } from './pdf-lines.ts';
 import { sameName } from './note-make.ts';
 
 /** Endings of files that are no notes. A name may have a dot in it. */
-export const NOT_A_NOTE = /\.(?:png|jpe?g|gif|svg|webp|bmp|avif|heic|tiff?|pdf|canvas|base|mp3|m4a|wav|ogg|flac|3gp|webm|mp4|mov|mkv|docx?|pptx?|xlsx?|epub|zip|html?|csv|txt|json|css|js|ts|py|jl)$/i;
+export const NOT_A_NOTE = /\.(?:png|jpe?g|gif|svg|webp|bmp|avif|heic|tiff?|pdf|canvas|base|mp3|m4a|wav|ogg|flac|3gp|webm|mp4|mov|mkv|tape|docx?|pptx?|xlsx?|epub|zip|html?|csv|txt|json|css|js|ts|py|jl)$/i;
 const LINK = /\[\[([^\][|#]*)(#[^\][|]*)?(?:\|([^\][]*))?\]\]/g;
 
 /** `a/b#c|d` without its place and its words. In a table the bar has a backslash before it. */

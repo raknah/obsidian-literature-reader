@@ -137,6 +137,11 @@ const only = (p: Props, keys: string[]): Props => Object.fromEntries(keys.filter
 
 /** For a template that cannot be used, or is not there. */
 export const bare = (known: Props, always = ALWAYS): string => `---\n${yaml(only(known, always))}---\n`;
+/** What `bare` writes, in words: a kind has a type only if its vault gave it one. */
+export function bareSays(known: Props, always = ALWAYS): string {
+  const all = Object.keys(only(known, always)).map((k) => (k === 'related' ? 'its link' : k));
+  return all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all.at(-1)!}` : all.join('');
+}
 /** For a kind that has no template: all that is known. */
 export const plainNote = (known: Props): string => `---\n${yaml(known)}---\n`;
 

@@ -1,6 +1,6 @@
 /** Makes a note from one of your templates, with what the literature note says (reading workflow, section 8). A note that is there is never made again or written over; one that is empty, as Obsidian makes it from a link, is filled. */
 import { normalizePath, Notice, type App, type MarkdownView, type TFile } from 'obsidian';
-import { ALWAYS, bare, plainNote, fileName, chapterProps, fill, known, originOf, sameName, type Kind, type Origin, type Part, type Props } from '../core/note-make.ts';
+import { ALWAYS, bare, bareSays, plainNote, fileName, chapterProps, fill, known, originOf, sameName, type Kind, type Origin, type Part, type Props } from '../core/note-make.ts';
 import { join, today } from './library.ts';
 import type { Settings } from './settings.ts';
 
@@ -50,17 +50,17 @@ export class Maker {
     const there = this.exists(title) ?? this.exists(file);
     if (there && !await this.empty(there)) return { note: there, made: false };
     const of = kind.id === 'chapter' ? chapterProps(from && this.app.metadataCache.getFileCache(from)?.frontmatter, o.part ?? {}) : null;
-    const props = { ...known(kind, title, today(), from && { ...this.origin(from), ...(o.source ? { link: o.source } : {}) }, o.aliases, o.related), ...of?.props }, { text, why } = await this.filled(kind, props, [...ALWAYS, ...o.keep ?? []], of?.more);
+    const props = { ...known(kind, title, today(), from && { ...this.origin(from), ...(o.source ? { link: o.source } : {}) }, o.aliases, o.related), ...of?.props }, always = [...ALWAYS, ...o.keep ?? []], { text, why } = await this.filled(kind, props, always, of?.more), little = `${bareSays(props, always)} only`;
     if (there) {
       let made = false;
       // Looked at again at the moment of writing: you may have begun to type.
       await this.app.vault.process(there, (t) => { made = !t.trim(); return made ? text : t; });
-      if (made && why) new Notice(`${why} ${there.basename} has title, type and created only.`);
+      if (made && why) new Notice(`${why} ${there.basename} has ${little}.`);
       return { note: there, made };
     }
     if (kind.folder && !await this.app.vault.adapter.exists(normalizePath(kind.folder))) await this.app.vault.createFolder(normalizePath(kind.folder));
     const note = await this.app.vault.create(normalizePath(join(kind.folder, `${file}.md`)), text);
-    if (why) new Notice(`${why} ${note.basename} has ${o.keep ? 'title, type, created and its link' : 'title, type and created only'}.`);
+    if (why) new Notice(`${why} ${note.basename} has ${little}.`);
     const lost = o.keep?.includes('related') ? o.related?.find((r) => !text.includes(`[[${r}]]`)) : undefined;
     if (lost) new Notice(`The template fills in related itself, so ${note.basename} has no link to ${lost}. Add [[${lost}]] to it.`);
     return { note, made: true };

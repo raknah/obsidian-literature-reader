@@ -65,6 +65,14 @@ test('a book without a PDF has its title and nothing to read; notes that are no 
   const s = start(), b = s.show('lit/@book.md'), o = s.show('other.md'), e = s.show('lit/@empty.md'); await s.draw();
   assert.equal(s.say(b), 'Yoga|1936|Add PDF or EPUB'); assert.deepEqual([s.head(o), s.head(e)], [null, null]); assert.deepEqual([o.folds, e.folds], [[], []]);
 });
+test('a shared video has one line with two buttons; a lecture without its file says how to add it', async () => {
+  const s = start(), V = 'https://youtu.be/aB3_d-FgH1k', went: any[] = []; s.p.adding.video = (v: any, n: any) => { went.push([v.id, n.path]); };
+  await s.app.vault.create('in/a.md', `---\nurl: ${V}\n---\n`); await s.app.vault.create('in/b.md', `${V}\n`); await s.app.vault.create('lit/l.md', `---\ntitle: Lamps\nid: x1\ntype: "[[lectures]]"\nurl: ${V}\n---\n`); await s.app.vault.create('in/c.md', `---\ntype: "[[concepts]]"\nurl: ${V}\n---\n${V}\n`);
+  const [a, b, l, c] = ['in/a.md', 'in/b.md', 'lit/l.md', 'in/c.md'].map((x) => s.show(x)); await s.draw();
+  for (const v of [a, b]) assert.equal(s.say(v), 'Make this a lecture note|Open on YouTube'); assert.match(s.say(l), /Lamps\|.*Add its recording\|Open on YouTube/); assert.equal(s.head(c), null);
+  const h = s.head(a); await s.draw(); assert.equal(s.head(a), h); h!.button('Make this a lecture note').fire('click'); assert.deepEqual(went, [['aB3_d-FgH1k', 'in/a.md']]);
+  s.set({ head: false }); await s.draw(); assert.equal(s.head(a), null);
+});
 test('another note in the same tab, the setting, and the end of the plugin take it away', async () => {
   const s = start(), v = s.show('lit/@paper.md'); await s.draw(); v.file = s.app.file('other.md'); v.editor.text = 'x'; await s.draw(); assert.equal(s.head(v), null); assert.equal(v.contentEl.hasClass('pdfr-note'), false);
   v.file = s.app.file('lit/@paper.md'); await s.draw(); assert.ok(s.head(v)); s.set({ head: false }); await s.draw(); assert.equal(s.head(v), null);

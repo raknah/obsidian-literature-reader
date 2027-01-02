@@ -1,5 +1,5 @@
 /** The panel at the left of the page, with the contents list and a small picture of every page. Only pictures in view are drawn. */
-import { Menu } from 'obsidian';
+import { Menu, Platform } from 'obsidian';
 import { listed } from '../core/pdf-store.ts';
 import { bySection, columns, inView, sectionAt, SIZE, WIDTH } from '../core/pdf-panel.ts';
 import type { Heading } from './engine.ts';
@@ -67,6 +67,8 @@ export class Panel {
   }
   private keep(change: Partial<PanelState>): void { this.v.keepPanel({ ...this.state, ...change }); }
 
+  /** On a phone it lies over the whole page: once you have chosen, it goes. */
+  private covers(): void { if (Platform.isPhone && this.el) this.toggle(); }
   toggle(): void {
     const open = !this.el, had = !!this.el?.contains(this.el.ownerDocument.activeElement);
     this.keep({ open });
@@ -125,8 +127,8 @@ export class Panel {
       const el = list.createEl('button', { cls: `pdfr-con${o.depth ? ` is-depth-${o.depth}` : ''}`, attr: { type: 'button' } });
       el.createSpan({ text: o.title });
       const count = el.createEl('small', { cls: 'pdfr-con-n' }), num = el.createEl('em');
-      el.addEventListener('click', () => { void this.v.jump(o.page, o.y); });
-      if (chapters.some((c) => c.title === o.title && c.page === o.page)) el.addEventListener('contextmenu', (e) => {
+      el.addEventListener('click', () => { void this.v.jump(o.page, o.y); this.covers(); });
+      if (!this.v.doc!.timed && chapters.some((c) => c.title === o.title && c.page === o.page)) el.addEventListener('contextmenu', (e) => {
         e.preventDefault();
         new Menu().addItem((i) => i.setTitle('Chapter note').setIcon('file-text').onClick(() => this.v.chapterNote(o.title.replace(/\s+/g, ' ').trim()))).showAtMouseEvent(e);
       });
@@ -182,6 +184,13 @@ export class Panel {
     if (!this.list!.contains(this.el.ownerDocument.activeElement)) { this.sel = page; this.follow(page); this.draw(); }
   }
 
+  /** What its entries say has changed: of a transcript you have corrected. */
+  retell(): void {
+    if (!this.el || this.tab !== 'contents' || !this.list) return;
+    const at = this.list.scrollTop;
+    this.empty(); this.fill();
+    this.list.scrollTop = at;
+  }
   /** The printed numbers have become known, or you corrected one. */
   relabel(): void {
     for (const e of this.entries) e.num.setText(this.v.label(e.o.page, e.o.at).text);
@@ -196,6 +205,7 @@ export class Panel {
 
   private shownWidth(): number {
     const pane = this.v.contentEl.clientWidth;
+    if (Platform.isPhone) return pane;
     return Math.max(WIDTH.least, Math.min(this.state.width, pane - (pane < NARROW ? 44 : PAGE)));
   }
 
@@ -270,7 +280,7 @@ export class Panel {
     const el = this.grid!.createEl('button', { cls: 'pdfr-pg', attr: { type: 'button' } });
     el.dataset.page = String(page);
     const sheet = el.createDiv({ cls: 'pdfr-pg-sheet' }), num = el.createDiv({ cls: 'pdfr-pg-num' }), c: Cell = { el, sheet, num, canvas: null, px: 0 };
-    el.addEventListener('click', () => { this.choose(page); void this.v.jump(page); });
+    el.addEventListener('click', () => { this.choose(page); void this.v.jump(page); this.covers(); });
     this.cells.set(page, c);
     this.name(page, c); this.frame(page, c); this.strokes(page, c);
   }

@@ -25,7 +25,7 @@ test('the window: Enter chooses a PDF; words search, results come below each oth
   void obsidian; const did: string[] = []; let tell!: (w: any[]) => void, end!: () => void; const w = (title: string): any => ({ title, authors: [], year: '' });
   const a = new AddWindow({}, { notes: () => [], search: (_q: string, show: any) => { tell = show; return new Promise<void>((r) => { end = r; }); }, onPdf: () => did.push('pdf'), onDrop: (f: any) => did.push(f.name), onWork: async (x: any) => { did.push(x.title); await rest(3); }, onNote() {}, onHand: () => did.push('hand') }) as any; let closed = 0; a.close = () => { closed++; }; a.open();
   const f = a.contentEl.querySelector('input'), rows = (): string[] => a.contentEl.querySelectorAll('.pdfr-found button b').map((e: any) => e.text);
-  assert.deepEqual(rows(), ['Choose a PDF or EPUB']); f.type('yoga'); assert.deepEqual(rows(), []); f.fire('keydown', { key: 'Enter' }); tell([w('A'), w('B')]); f.fire('keydown', { key: 'ArrowDown' }); tell([w('A'), w('B'), w('C')]); end(); await rest(2); assert.deepEqual(rows(), ['A', 'B', 'C']);
+  assert.deepEqual(rows(), ['Choose a PDF, EPUB or recording']); f.type('yoga'); assert.deepEqual(rows(), []); f.fire('keydown', { key: 'Enter' }); tell([w('A'), w('B')]); f.fire('keydown', { key: 'ArrowDown' }); tell([w('A'), w('B'), w('C')]); end(); await rest(2); assert.deepEqual(rows(), ['A', 'B', 'C']);
   f.fire('keydown', { key: 'Enter' }); assert.deepEqual(did, ['B']); assert.match(a.contentEl.all().map((e: any) => e.text).join(), /Finding the reference/); assert.equal(closed, 0); await rest(6); assert.equal(closed, 1);
   const b = new AddWindow({}, { notes: () => [], search: async () => {}, onPdf: () => did.push('pdf'), onDrop() {}, onWork() {}, onNote() {} }) as any; b.open(); b.contentEl.querySelector('input').fire('keydown', { key: 'Enter' }); assert.deepEqual(did, ['B', 'pdf']);
 });
@@ -40,4 +40,9 @@ test('the window with a PDF: it goes with the work, the note or the reference yo
   a = open(); f = type(a, 'mine'); a.modalEl.fire('drop', { dataTransfer: { files: [{ name: 'q.pdf' }] } }); give({ name: 'q.pdf' }); await rest(2); a.contentEl.button('Remove').fire('click'); assert.equal(says(a), 'Add its file too'); a.contentEl.button('Fill in by hand').fire('click'); assert.deepEqual(did.splice(0), [['hand', undefined]]);
   a = open(); f = type(a, 'mine'); a.modalEl.fire('drop', { dataTransfer: { files: [{ name: 'q.txt' }] } }); give(null); await rest(2); assert.equal(says(a), 'Add its file too');
   a = open(); a.modalEl.fire('drop', { dataTransfer: { files: [{ name: 'q.pdf' }] } }); assert.deepEqual(did, ['drop']);
+});
+test('the window knows the address of a video and asks no catalogue', async () => {
+  const did: any[] = [], a = new AddWindow({}, { notes: () => [], search: async () => { did.push('search'); }, onVideo: (v: any) => did.push(v.id), onPdf() {}, onDrop: (f: any[]) => did.push(f.length), onWork() {}, onNote() {} }) as any; let closed = 0; a.close = () => { closed++; }; a.open();
+  a.contentEl.querySelector('input').type('https://youtu.be/aB3_d-FgH1k?si=x'); await rest(500); assert.deepEqual([did, closed], [['aB3_d-FgH1k'], 1]);
+  const b = new AddWindow({}, { notes: () => [], search: async () => {}, onDrop: (f: any[]) => did.push(f.length), onPdf() {}, onWork() {}, onNote() {} }) as any; b.open(); b.modalEl.fire('drop', { dataTransfer: { files: [{ name: '1.mp3' }, { name: '2.mp3' }] } }); assert.equal(did.at(-1), 2);
 });

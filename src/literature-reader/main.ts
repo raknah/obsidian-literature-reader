@@ -7,7 +7,7 @@ import { debounce, getLinkpath, normalizePath, Notice, Platform, Plugin, type Co
 import { addConcept, paragraphs, recolour, removeCallout, removeConcept, requote, type Capture, type Found } from '../core/pdf-callout.ts';
 import { colourCss, colourOf, inUse, keptCss } from '../core/pdf-colors.ts';
 import { SharedFile } from '../core/settings-merge.ts';
-import { isEpub, samePlace, SOURCE, type PdfLink } from '../core/pdf-link.ts';
+import { isEpub, isTape, samePlace, SOURCE, type PdfLink } from '../core/pdf-link.ts';
 import { fit, rankNames, type Name } from '../core/pdf-names.ts';
 import { sentence } from '../core/pdf-select.ts';
 import { wordsOf, type Words } from '../core/words.ts';
@@ -40,12 +40,19 @@ import { Marks } from './marks.ts';
 import { Pairs } from './pair.ts';
 import type { PanelState } from './panel.ts';
 import { aliasesOf, Maker, templateOf } from './make.ts';
+import { MOD } from '../shared/device.ts';
+import { onThis, howToGet } from '../shared/programs.ts';
 import { ALL, name, type Marking, type Named, type PenOptions, type Picked, type Quoting, type Tag } from './pen.ts';
 import { DEFAULTS, ReaderSettings, type Settings } from './settings.ts';
 import { openSource } from './epub-engine.ts';
 import { EpubView } from './epub-view.ts';
+import { Tapes } from './tapes.ts';
+import { tapeOf } from './corrections.ts';
+import { Tongues } from './tongues.ts';
+import { TapeView } from './tape-view.ts';
+import type { Sound } from '../core/tape-sound.ts';
 import { sheetIn } from './sheet.ts';
-import { BOOK, ReaderView, VIEW, VIEWS, type OnWay } from './view.ts';
+import { BOOK, ReaderView, TAPE, VIEW, VIEWS, type OnWay } from './view.ts';
 import { around, isScan, scanWords } from '../core/pdf-scan.ts';
 import { rows } from '../core/pdf-shape.ts';
 import { chapterOf, placeOf as whereIn, sourceNote, spellOut, type Reference } from '../core/pdf-source.ts';
@@ -61,17 +68,17 @@ const SWITCHED = 40;
 
 /** What is kept for one PDF: where you stopped, how you look at it, page numbers you corrected; `asked`: you closed the question which work it is.
     `file`, `pages` and `label` are for its note: which PDF this is, how long, and the number on the page you are on. */
-export interface Reading { page: number; y: number; file?: string; pages?: number; label?: string; original?: boolean; /** How large this one stands, if not as all. */ fit?: Fit; asked?: boolean; /** You do not want its pages read. */ unread?: boolean; /** The chapter your last concept note went under. */ chapter?: string; set?: { page: number; value: number }[] }
+export interface Reading { page: number; y: number; file?: string; pages?: number; label?: string; original?: boolean; /** How large this one stands, if not as all. */ fit?: Fit; asked?: boolean; /** You do not want its pages read. */ unread?: boolean; /** The chapter your last concept note went under. */ chapter?: string; set?: { page: number; value: number }[]; /** Of a recording: the second you stopped at, and how you set its sound. */ at?: number; sound?: Partial<Sound>; /** Corrections that have no sure place in its transcript, and that you have seen. */ loose?: string[]; /** So many that belong to another recording; you were told. */ others?: number; /** Lines of your corrections that cannot be read; you were told. */ broken?: number }
 /** A mark that is not in the note yet; `pdf` is a path, `quote` the words as read when you marked them. */
-export interface Waiting { pdf: string; picked: Picked; color: string; concepts?: string[]; quote: string; /** Its paragraphs that the author quotes. */ quoted?: number[]; /** Tags without a note yet, by their link. */ fresh?: Record<string, { kind: string; title: string }>; /** What you wrote about it. */ words?: string; /** The note your words are for, a path; none: the index of the literature note, at this chapter. */ into?: string; index?: Place; /** A copy of the passage goes there too, above them. */ above?: boolean;
+export interface Waiting { pdf: string; picked: Picked; color: string; concepts?: string[]; quote: string; /** Its paragraphs that the author quotes. */ quoted?: number[]; /** Of a recording: its places as a link counts them, in the letters that were heard. */ heard?: { page: number; range?: Span }[]; /** Tags without a note yet, by their link. */ fresh?: Record<string, { kind: string; title: string }>; /** What you wrote about it. */ words?: string; /** The note your words are for, a path; none: the index of the literature note, at this chapter. */ into?: string; index?: Place; /** A copy of the passage goes there too, above them. */ above?: boolean;
     /** The highlight is in its note already; missing are your words, or the copy: what they need for their reference. */ written?: { note: string; link: PdfLink; label: string };
     /** The copy of the passage for the other note: as it stands in the first, with its tags. */ copy?: Pick<Capture, 'label' | 'links' | 'quote' | 'quoted' | 'picture'> & { concepts?: string[] };
     /** What is on the disk from before 2026-12-26 had one tag. */ concept?: string }
 /** What a mark needs from its PDF. */
 type Rect = [number, number, number, number];
-interface Source { label(page: number, at?: Spot): Printed; quote: string; quoted?: number[]; /** For each part of a passage on a scan: the box around it. */ rects?: (Rect | undefined)[]; rect?: Rect; picture?: Promise<ArrayBuffer> }
+interface Source { label(page: number, at?: Spot): Printed; quote: string; quoted?: number[]; /** For each part of a passage on a scan: the box around it. */ rects?: (Rect | undefined)[]; rect?: Rect; picture?: Promise<ArrayBuffer>; /** The places its label counts from, if not those you picked. */ parts?: { page: number; range?: Span }[] }
 /** `panel`: the contents and pictures beside the page, the same for all PDFs. `notes`: the note you chose for a PDF that several name. `size` is the reading size for all PDFs, 1 = like the note's text; `files` goes by fingerprint; `folded`: notes whose properties were folded once; `color`: the type you used last. */
-export interface Saved { settings?: Partial<Settings>; /** Installed when books were already named by their title. */ titled?: boolean; size?: number; /** The paper of PDFs, and how EPUBs are set; both the same for all. */ paper?: Paper; book?: Partial<BookLook>; files?: Record<string, Reading>; waiting?: Waiting[]; notes?: Record<string, string>; folded?: string[]; color?: string; panel?: PanelState; /** The style, the file and the folder of your last export. */ export?: Exported; /** Properties you left empty, by the path of their note: they are not asked for again. */ left?: Record<string, string[]>; /** What an abbreviation stands for, by the fingerprint of the PDF that has it. */ short?: Record<string, Record<string, string>> }
+export interface Saved { settings?: Partial<Settings>; /** Installed when books were already named by their title. */ titled?: boolean; size?: number; /** The paper of PDFs, and how EPUBs are set; both the same for all. */ paper?: Paper; book?: Partial<BookLook>; /** How the last recording was set, and the names and terms you gave for it: a new one begins with them. */ sound?: Partial<Sound>; /** False: you have hidden the curve under the slider of the noise. */ curve?: boolean; terms?: string; speaker?: string; files?: Record<string, Reading>; waiting?: Waiting[]; notes?: Record<string, string>; folded?: string[]; color?: string; panel?: PanelState; /** The style, the file and the folder of your last export. */ export?: Exported; /** Properties you left empty, by the path of their note: they are not asked for again. */ left?: Record<string, string[]>; /** What an abbreviation stands for, by the fingerprint of the PDF that has it. */ short?: Record<string, Record<string, string>> }
 
 /** The kind of tab this was until 2026-12-25; one may still be open under that name. */
 const OLD = 'pdf-reader';
@@ -85,7 +92,7 @@ type Done = { note: TFile; found: Found; text: string; said?: Said } | { undo():
 const ICONS: Readonly<Record<string, string>> = {
   'add-pdf': 'file-plus', 'add-pdf-here': 'file-plus', search: 'search', back: 'undo-2', contents: 'list-tree', recognise: 'scan-text', panel: 'highlighter', larger: 'zoom-in', smaller: 'zoom-out',
   options: 'settings-2', 'find-reference': 'text-search', add: 'book-plus', 'edit-reference': 'pencil', 'new-concept-note': 'file-plus-2', 'chapter-note': 'file-text', 'new-idea-note': 'lightbulb',
-  'copy-comments': 'copy', 'insert-highlight': 'quote', 'make-this-note': 'file-plus-2', 'complete-notes': 'list-checks', 'link-chapters': 'link', bibliography: 'library', 'export-article': 'share',
+  'copy-comments': 'copy', 'tape-play': 'play', 'tape-back': 'rewind', 'tape-mark': 'highlighter', 'tape-correct': 'pencil', 'insert-highlight': 'quote', 'make-this-note': 'file-plus-2', 'complete-notes': 'list-checks', 'link-chapters': 'link', bibliography: 'library', 'export-article': 'share',
 };
 
 export default class LiteratureReaderPlugin extends Plugin {
@@ -104,6 +111,7 @@ export default class LiteratureReaderPlugin extends Plugin {
   chapters!: Chapters;
   peek!: Peek;
   scans!: Scans;
+  tapes!: Tapes;
   /** Not on a phone. */
   exporting: Exporting | null = null;
   maker!: Maker;
@@ -165,6 +173,7 @@ export default class LiteratureReaderPlugin extends Plugin {
     this.wire();
     this.registerView(VIEW, (leaf) => new ReaderView(leaf, this));
     this.registerView(BOOK, (leaf) => new EpubView(leaf, this));
+    this.registerView(TAPE, (leaf) => new TapeView(leaf, this));
     this.registerView(WHICH, (leaf) => this.whichView(leaf));
     const here = (id: string, name: string, run: (v: ReaderView) => void, pdf = false): void => {
       this.addCommand({ id, name, checkCallback: (checking) => {
@@ -173,18 +182,18 @@ export default class LiteratureReaderPlugin extends Plugin {
         return is;
       } });
     };
-    this.addCommand({ id: 'add-pdf', name: 'Add a PDF or EPUB', callback: () => this.adding.pick() });
-    this.addCommand({ id: 'add-pdf-here', name: 'Add a PDF or EPUB to this note', checkCallback: (checking) => {
+    this.addCommand({ id: 'add-pdf', name: 'Add a PDF, EPUB or recording', callback: () => this.adding.pick() });
+    this.addCommand({ id: 'add-pdf-here', name: 'Add a PDF, EPUB or recording to this note', checkCallback: (checking) => {
       const note = this.app.workspace.getActiveFile(), is = note?.extension === 'md' && this.library.holds(note.path) && !this.pairs.pdfOf(note);
       if (is && !checking) this.adding.pickFor(note);
       return is;
     } });
-    this.addCommand({ id: 'read-this-pdf', name: 'Read this PDF or EPUB', checkCallback: (checking) => {
+    this.addCommand({ id: 'read-this-pdf', name: 'Read this PDF, EPUB or recording', checkCallback: (checking) => {
       const leaf = this.app.workspace.getMostRecentLeaf(), note = this.app.workspace.getActiveFile(), has = note?.extension === 'md' ? this.pairs.pdfOf(note) : null, pdf = Platform.isMobile ? has : this.reads(has);
       if (pdf && !checking) void this.pairs.read(pdf, leaf);
       return !!pdf;
     } });
-    here('search', 'Search in this PDF or EPUB', (v) => v.find());
+    here('search', 'Search in this PDF, EPUB or recording', (v) => v.find());
     here('back', 'Back to where I was reading', (v) => { v.back(); });
     here('contents', 'Contents and page number', (v) => v.contents());
     here('recognise', 'Recognise text', (v) => void this.recognise(v), true);
@@ -196,6 +205,11 @@ export default class LiteratureReaderPlugin extends Plugin {
     here('fit-width', 'Fit the page to the width', (v) => v.setFit('width'), true);
     here('fit-page', 'Fit the whole page', (v) => v.setFit('page'), true);
     here('options', 'Reading options', (v) => v.toggleOptions());
+    const heard = (id: string, name: string, run: (v: TapeView) => void): void => { this.addCommand({ id, name, checkCallback: (checking) => { const v = this.app.workspace.getActiveViewOfType(TapeView) ?? this.beside(), is = !!v?.audio; if (is && !checking) run(v); return is; } }); };
+    heard('tape-play', 'Play or pause the recording', (v) => v.toggle());
+    heard('tape-back', 'Recording: back 15 seconds', (v) => v.nudge(-15));
+    heard('tape-mark', 'Recording: mark what was just said', (v) => v.take());
+    heard('tape-correct', 'Recording: correct the transcript', (v) => { this.app.workspace.setActiveLeaf(v.leaf, { focus: true }); v.correct(); });
     this.addCommand({ id: 'find-reference', name: 'Find the reference', checkCallback: (checking) => {
       const v = this.reading() ?? this.onPhone();
       if (v && !checking) this.adding.find(v).catch((e) => { console.error('Literature Reader', e); new Notice(`The reference could not be filled in: ${(e as Error).message}`, 10000); });
@@ -244,8 +258,8 @@ export default class LiteratureReaderPlugin extends Plugin {
     this.registerEvent(this.app.workspace.on('window-open', (_w, win) => this.dress(win.document)));
     this.registerEvent(this.app.workspace.on('window-close', (_w, win) => { this.styles.delete(win.document); }));
     this.register(() => this.undress());
-    this.app.workspace.onLayoutReady(() => { this.follow(); this.takeOver(); this.takeBooks(); this.resume(); this.look(); });
-    this.register(() => { for (const l of this.app.workspace.getLeavesOfType(WHICH)) (l.view as WhichView).done = true; this.scans.stop(); this.giveBack(); this.later.run(); this.heads.clear(); this.foot.clear(); this.peek.close(); });
+    this.app.workspace.onLayoutReady(() => { this.follow(); this.takeOver(); this.takeBooks(); this.resume(); this.look(); void this.tapes.arrived(); });
+    this.register(() => { for (const l of this.app.workspace.getLeavesOfType(WHICH)) (l.view as WhichView).done = true; this.scans.stop(); this.tapes.stop(); this.tongues.end(); this.giveBack(); this.later.run(); this.heads.clear(); this.foot.clear(); this.peek.close(); });
   }
 
   /** The parts that read and write notes, and what they listen to. */
@@ -267,6 +281,21 @@ export default class LiteratureReaderPlugin extends Plugin {
     for (const e of ['changed', 'resolved'] as const) this.registerEvent(this.app.metadataCache.on(e as 'changed', () => this.sitting.stale()));
     for (const e of ['create', 'delete', 'rename'] as const) this.registerEvent(this.app.vault.on(e as 'create', () => this.sitting.stale()));
     this.scans = new Scans(this.app, () => this.prefs().read);
+    this.tapes = new Tapes(this.app, () => this.prefs().hears);
+    // From another device: an order or its sound, and then the transcript and the cleaned sound, in whatever order they come.
+    const came = (f: { path: string }): void => {
+      const of = tapeOf(f.path);
+      // Under another name too: the other device may not know yet what the recording is called now.
+      if (of) { for (const l of this.app.workspace.getLeavesOfType(TAPE)) if (l.view instanceof TapeView) l.view.reread().catch((e) => { console.error('Literature Reader', e); }); return; }
+      if (!/\.(?:tape|m4a|mp3|wav|aac|caf|aiff?|flac|ogg|opus|mp4|mov|m4b|wma|amr)$/i.test(f.path)) return;
+      if (this.tapes.going.has(f.path)) return; // made here, and told when it is done
+      const tape = f.path.replace(/\.m4a$/i, '.tape');
+      for (const l of this.app.workspace.getLeavesOfType(TAPE)) { const v = l.view as TapeView; if (v.file?.path === tape && v.wants) void v.again(); }
+      if (this.app.workspace.layoutReady) void this.tapes.arrived();
+    };
+    for (const e of ['create', 'modify'] as const) this.registerEvent(this.app.vault.on(e as 'create', came));
+    this.tapes.done = (f) => { for (const l of this.app.workspace.getLeavesOfType(TAPE)) { const v = l.view as TapeView; if (v.file === f) void v.again(); } };
+    this.adding.tapes = this.tapes; this.adding.last = { get: () => ({ terms: this.data.terms ?? '', speaker: this.data.speaker ?? '' }), set: (terms, speaker) => { this.data.terms = terms; this.data.speaker = speaker; this.save(); } };
     this.pairs.chosen = this.data.notes ??= {};
     this.adding.save = () => this.save();
     this.registerEvent(this.app.vault.on('rename', (f, old) => this.moved(f, old)));
@@ -300,7 +329,7 @@ export default class LiteratureReaderPlugin extends Plugin {
   relook(view: ReaderView): void { for (const v of this.readers()) if (v !== view && v.getViewType() === view.getViewType()) v.relook(); }
   private take(next: Saved): void {
     const now = this.data, files = now.files ??= {}, said = (w: Waiting): string => JSON.stringify({ ...w, written: undefined });
-    Object.assign(now, { settings: next.settings, size: next.size, paper: next.paper, book: next.book, folded: next.folded, left: next.left, short: next.short, panel: next.panel, export: next.export });
+    Object.assign(now, { settings: next.settings, size: next.size, paper: next.paper, book: next.book, sound: next.sound, curve: next.curve, terms: next.terms, speaker: next.speaker, folded: next.folded, left: next.left, short: next.short, panel: next.panel, export: next.export });
     for (const [k, r] of Object.entries(next.files ?? {})) {
       const f = (files[k] ??= r) as unknown as Record<string, unknown>;
       for (const x of Object.keys(f)) if (!(x in r)) delete f[x];
@@ -330,11 +359,12 @@ export default class LiteratureReaderPlugin extends Plugin {
     const pdf = this.app.vault.getFileByPath(f.path);
     if (!pdf || !SOURCE.test(pdf.name)) return;
     this.adding.renamed(pdf);
+    if (isTape(pdf.path)) { this.tapes.moved(pdf, old).catch((e) => { console.error('Literature Reader', e); }); return; }
     this.scans.moved(pdf, old).catch((e) => { console.error('Literature Reader', e); });
   }
   whichView(leaf: WorkspaceLeaf): WhichView { return new WhichView(leaf, this.adding); }
-  /** A file that opens here: any EPUB, and PDFs unless you left them to Obsidian. */
-  private reads(f: TFile | null): TFile | null { return f && (this.taken || isEpub(f.path)) ? f : null; }
+  /** A file that opens here: any EPUB or recording, and PDFs unless you left them to Obsidian. */
+  private reads(f: TFile | null): TFile | null { return f && (this.taken || isEpub(f.path) || isTape(f.path)) ? f : null; }
   /** The PDF you are in, or the open one of the note you are in. */
   reading(): ReaderView | null {
     const v = this.app.workspace.getActiveViewOfType(ReaderView), note = v ? null : this.app.workspace.getActiveFile(), pdf = note?.extension === 'md' ? this.reads(this.pairs.pdfOf(note)) : null;
@@ -345,10 +375,16 @@ export default class LiteratureReaderPlugin extends Plugin {
     const f = Platform.isMobile ? this.app.workspace.getActiveFile() : null, file = f && SOURCE.test(f.name) ? f : f?.extension === 'md' ? this.pairs.pdfOf(f) : null, leaf = this.app.workspace.getMostRecentLeaf();
     return file && leaf ? { file, leaf } : null;
   }
+  /** The recording that stands open while you are in a note. */
+  private beside(): TapeView | null { return this.app.workspace.getLeavesOfType(TAPE).map((l) => l.view as TapeView).find((v) => v.audio && (v.audio.playing || v.containerEl.isShown())) ?? null; }
   private readers(): ReaderView[] { return VIEWS.flatMap((t) => this.app.workspace.getLeavesOfType(t)).map((l) => l.view as ReaderView).filter((v) => v.doc && v.file); }
 
   /** A book's tab has the name of its note. */
-  private name(v: ReaderView, note: TFile | null): void { v.setCalled(note && !note.basename.startsWith('@') ? note.basename : ''); }
+  private name(v: ReaderView, note: TFile | null): void {
+    // The note of a talk has a file name in hyphens; its title is what you know it by.
+    const title = note && v instanceof TapeView ? (this.app.metadataCache.getFileCache(note)?.frontmatter as { title?: unknown } | undefined)?.title : null;
+    v.setCalled(typeof title === 'string' && title.trim() ? title.trim() : note && !note.basename.startsWith('@') ? note.basename : '');
+  }
 
   /** Reads the highlights of an open PDF from the notes again. */
   refresh(v: ReaderView): Promise<void> {
@@ -376,6 +412,8 @@ export default class LiteratureReaderPlugin extends Plugin {
     if (v.file) { this.adding.again(v.file); this.resume(v.file); }
     if (this.quiet || !ws.layoutReady || !v.file || (v.leaf.getRoot() !== ws.rootSplit && v.leaf.getRoot() !== v.leaf.getContainer?.())) return;
     const note = this.pairs.noteOf(v.file);
+    // A phone has room for one page: the note is one press away (ReaderView.onOpen).
+    if (note && Platform.isPhone) return;
     if (note) await this.pairs.open(v.leaf, note); else await this.adding.opened(v.leaf, v.file);
   }
 
@@ -403,7 +441,7 @@ export default class LiteratureReaderPlugin extends Plugin {
     if (!doc || !pdf || this.scans.going.has(pdf.path)) return;
     await v.numbered;
     if (v.doc !== doc) return;
-    if (!await this.scans.tesseract()) { new Notice('Reading a scan needs Tesseract, which is not installed on this Mac. In Terminal: brew install tesseract', 12000); return; }
+    if (!await this.scans.tesseract()) { new Notice(`Reading a scan needs Tesseract, which is not installed ${onThis()}. ${howToGet('tesseract')}`, 12000); return; }
     const here = v.current(), left = unread(doc).sort((a, b) => Math.abs(a - here) - Math.abs(b - here));
     if (!left.length) { new Notice(doc.bare.size ? 'The pages without text have been read. No more text was found on them.' : 'Every page of this PDF has text.'); return; }
     delete v.state.unread;
@@ -455,7 +493,7 @@ export default class LiteratureReaderPlugin extends Plugin {
   async newConcept(from: ReaderView | null, note: TFile | null): Promise<ConceptWindow | null> {
     try {
       const pdf = from?.file ?? (note && this.pairs.pdfOf(note)), v = from ?? this.readers().find((r) => r.file === pdf) ?? null, page = v?.current() ?? 0;
-      const own = note ?? await this.adding.noteFor(pdf!), state = v?.state ?? Object.values(this.data.files ?? {}).find((r) => pdf && r.file === pdf.path), text = await this.writer.text(own), there = chapters(text), outline = v?.doc?.outline ?? [];
+      const own = note ?? await this.adding.noteFor(pdf!), state = v?.state ?? Object.values(this.data.files ?? {}).find((r) => pdf && r.file === pdf.path), text = await this.writer.text(own), there = chapters(text), outline = chaptersOf(v?.doc);
       const find = (title: string, file: string): TFile | null => this.maker.exists(title) ?? this.maker.exists(file);
       // In the literature note you mean the chapter your cursor is under, whatever page you read last.
       const here = note && this.writer.view(note), under = here?.getMode() === 'source' ? chapterAround(text, here.editor.posToOffset(here.editor.getCursor()))?.name : undefined;
@@ -490,7 +528,7 @@ export default class LiteratureReaderPlugin extends Plugin {
   /** Opens the note of a chapter; if there is none, or an empty one, it is made from what the literature note says. `chapter`: one of the PDF's list. */
   async chapterNote(from: ReaderView | null, note: TFile | null, chapter?: string): Promise<TFile | null> {
     try {
-      const pdf = from?.file ?? (note && this.pairs.pdfOf(note)), v = from ?? this.readers().find((r) => r.file === pdf) ?? null, own = note ?? await this.adding.noteFor(pdf!), text = await this.writer.text(own), outline = v?.doc?.outline ?? [];
+      const pdf = from?.file ?? (note && this.pairs.pdfOf(note)), v = from ?? this.readers().find((r) => r.file === pdf) ?? null, own = note ?? await this.adding.noteFor(pdf!), text = await this.writer.text(own), outline = chaptersOf(v?.doc);
       const here = note && this.writer.view(note), name = chapter ?? (here ? chapterOver(text, here.editor.posToOffset(here.editor.getCursor())) : chapterFor(text, (l) => !!pdf && this.writer.leads(own, pdf)(l), this.placeOf(outline, v?.current() ?? 0, v?.state?.chapter)));
       if (!name) { new Notice(`Which chapter is not known. Write its heading in ${plain(own)}, such as ## 3. The title, and put the cursor there.`, 10000); return null; }
       const head = chapterHead(text, name), { number, title } = numberedAs(head?.text ?? name), file = head?.link ?? fileName(title, 'hyphens'), pages = v && this.pagesOf(v, name);
@@ -512,7 +550,7 @@ export default class LiteratureReaderPlugin extends Plugin {
   }
   /** The printed pages of a chapter of the PDF's own list, if both ends are known. */
   private pagesOf(v: ReaderView, chapter: string): string {
-    const all = listed(v.doc?.outline ?? []), i = all.findIndex((o) => sameName(o.title.replace(/\s+/g, ' ').trim(), chapter)), end = (all[i + 1]?.page ?? (v.doc?.pages ?? 0) + 1) - 1;
+    const all = listed(chaptersOf(v.doc)), i = all.findIndex((o) => sameName(o.title.replace(/\s+/g, ' ').trim(), chapter)), end = (all[i + 1]?.page ?? (v.doc?.pages ?? 0) + 1) - 1;
     if (i < 0) return '';
     // In a book one chapter may end where the next begins, inside one section.
     if (v.doc?.deep) return '';
@@ -548,7 +586,7 @@ export default class LiteratureReaderPlugin extends Plugin {
   }
   /** The same for a note made from your comments. */
   noted(own: TFile, pdf: TFile | null, title: string, chapter: string | null, page: number): Promise<{ note: TFile; made: boolean }> {
-    const outline = this.readers().find((r) => r.file === pdf)?.doc?.outline ?? [];
+    const outline = chaptersOf(this.readers().find((r) => r.file === pdf)?.doc);
     return this.indexed(own, pdf, title, chapter === null ? this.placeOf(outline, page) : { chapter, later: laterThan(outline, chapter) });
   }
   /** A concept note, its place in the index of the literature note, and its chapter. */
@@ -589,10 +627,11 @@ export default class LiteratureReaderPlugin extends Plugin {
     const pdf = v.file!, doc = v.doc!, labels = v.labels, numbered = v.numbered.catch(() => {}), own = this.pairs.noteOf(pdf), note = this.writing(v) ?? (own && this.writer.view(own)?.containerEl.isShown() ? own : null);
     const rects = known ? undefined : picked.kind === 'text' ? boxes(doc, picked) : doc.rect(picked.page, picked.box).then((r) => [r]);
     rects?.catch(() => {});
+    const at = heardAt(doc, partsOf(picked));
     this.queue(pdf, async () => {
       try {
         if (!known) await numbered;
-        const parts = partsOf(picked), { link, label } = known ?? { link: linksTo(parts, await rects)[0], label: labelOf(parts, (p, at) => labels.of(p, at)) };
+        const parts = partsOf(picked), { link, label } = known ?? { link: linksTo(at, await rects)[0], label: labelOf(parts, (p, at) => labels.of(p, at)) };
         if (note && await this.writer.refer(note, this.writer.reference(note, pdf, link, label))) return;
         await this.clipboard(this.writer.reference(note, pdf, link, label));
         new Notice('The reference is on the clipboard.');
@@ -607,7 +646,7 @@ export default class LiteratureReaderPlugin extends Plugin {
     const rects = picked.kind === 'text' ? boxes(doc, picked) : undefined;
     rects?.catch(() => {});
     const { concepts, fresh } = linksOf(m.tags), into = this.writing(v)?.path;
-    const w: Waiting = { pdf: pdf.path, picked, color: m.color, concepts, ...(fresh ? { fresh } : {}), ...(m.words.trim() ? { words: m.words } : {}), ...(m.words.trim() || fresh ? { index: this.place(v, picked) } : {}), ...(into && (m.above || m.words.trim()) ? { into } : {}), ...(m.above ? { above: true } : {}), ...(picked.kind === 'text' ? v.quoteOf(picked, items, doc, m.quoted) : { quote: '' }) };
+    const w: Waiting = { pdf: pdf.path, picked, ...(doc.toLink ? { heard: heardAt(doc, partsOf(picked)) } : {}), color: m.color, concepts, ...(fresh ? { fresh } : {}), ...(m.words.trim() ? { words: m.words } : {}), ...(m.words.trim() || fresh ? { index: this.place(v, picked) } : {}), ...(into && (m.above || m.words.trim()) ? { into } : {}), ...(m.above ? { above: true } : {}), ...(picked.kind === 'text' ? v.quoteOf(picked, items, doc, m.quoted) : { quote: '' }) };
     this.data.color = m.color;
     this.adding.again(pdf);
     this.resume(pdf);
@@ -622,7 +661,7 @@ export default class LiteratureReaderPlugin extends Plugin {
     this.queue(pdf, () => this.deliver(pdf, w, source, (m) => this.did(pdf, m)));
   }
   /** Where a passage belongs in the index. */
-  private place(v: ReaderView, picked: Picked): Place { return this.placeOf(v.doc?.outline ?? [], v.spot(picked), v.state.chapter); }
+  private place(v: ReaderView, picked: Picked): Place { return this.placeOf(chaptersOf(v.doc), v.spot(picked), v.state.chapter); }
   /** `spot`: the page, and in a book without pages how far down its section. */
   private placeOf(list: Doc['outline'], spot: number, used?: string): Place {
     const outline = list.map((o) => ({ ...o, page: o.page + (o.y ?? 0) })), page = Math.floor(spot);
@@ -648,12 +687,12 @@ export default class LiteratureReaderPlugin extends Plugin {
       onWeb: () => this.browse(`https://www.onelook.com/?w=${encodeURIComponent(text)}`),
       have: (w) => { try { return this.words?.have(w) ?? null; } catch (e) { console.error('Literature Reader', e); return null; } },
       onKeep: (meaning, sense) => {
-        const numbered = v.numbered.catch(() => {}), whole: Picked = { kind: 'text', parts: [{ page, range: sentence(items, range.from) }] }, said = cutOff(v.quoteOf(whole, [items], doc, 'none').quote), rects = boxes(doc, whole);
+        const numbered = v.numbered.catch(() => {}), whole: Picked = { kind: 'text', parts: [{ page, range: sentence(items, range.from) }] }, said = cutOff(v.quoteOf(whole, [items], doc, 'none').quote), rects = boxes(doc, whole), at = heardAt(doc, whole.parts);
         rects.catch(() => {});
         return new Promise((done, failed) => this.queue(pdf, async () => {
           try {
             await numbered;
-            const link = linksTo(whole.parts, await rects)[0], kept = await this.wordsNow.keep({ meaning, sense, sentence: { text: said, reference: this.writer.reference(null, pdf, link, labelOf(whole.parts, (p, at) => labels.of(p, at))) } });
+            const link = linksTo(at, await rects)[0], kept = await this.wordsNow.keep({ meaning, sense, sentence: { text: said, reference: this.writer.reference(null, pdf, link, labelOf(whole.parts, (p, at) => labels.of(p, at))) } });
             path = kept.path;
             this.did(pdf, { undo: () => kept.undo().then(() => void new Notice(`${meaning.word} is taken back.`), (e: Error) => void new Notice(`${meaning.word} stays: ${e.message}`, 8000)) });
             done();
@@ -672,7 +711,7 @@ export default class LiteratureReaderPlugin extends Plugin {
   /** Whatever you do on the page goes on this list: Cmd+Z must never reach past the last thing to an older one. */
   private did(pdf: TFile, what: Done): void { this.made.set(pdf, [...(this.made.get(pdf) ?? []), what]); }
   /** A note made from the page is not taken back. */
-  private stays(pdf: TFile, note: TFile): void { this.did(pdf, { undo: async () => { new Notice(`The note ${note.basename} stays: Cmd+Z here takes back highlights, your words and kept words. Once more takes back the one before.`, 8000); } }); }
+  private stays(pdf: TFile, note: TFile): void { this.did(pdf, { undo: async () => { new Notice(`The note ${note.basename} stays: ${MOD()}+Z here takes back highlights, your words and kept words. Once more takes back the one before.`, 8000); } }); }
 
   /** Cmd+Z on the page: the last thing you did goes, after it the one before. What you have worked on since is your. */
   canUndo(v: ReaderView): boolean { return !!v.file && !!this.made.get(v.file)?.length; }
@@ -683,11 +722,15 @@ export default class LiteratureReaderPlugin extends Plugin {
     doc.picture(page, { x: 0, y: 0, w: 1, h: 1 }).then(async (data) => { await this.library.setCover(note, data); new Notice(`Page ${page} is now the cover.`); })
       .catch((e: unknown) => { console.error('Literature Reader', e); new Notice(`The cover could not be set: ${(e as Error).message}`, 10000); });
   }
-  undoMark(v: ReaderView): void {
+  /** A recording's words have changed: its marks are found again at their places. */
+  corrected(v: ReaderView, undo?: () => Promise<void>): void { if (undo && v.file) this.did(v.file, { undo }); v.marked = this.refresh(v); }
+  readonly tongues = new Tongues();
+  suggests(): { tongues: Tongues; languages: string[] | null; own: string } { const { suggest, lists } = this.prefs(); return { tongues: this.tongues, languages: suggest, own: lists }; }
+  undoMark(v: ReaderView, only?: () => Promise<void>): void {
     const pdf = v.file;
     if (!pdf) return;
     this.queue(pdf, async () => {
-      const m = this.made.get(pdf)?.pop();
+      const all = this.made.get(pdf) ?? [], i = only ? all.findIndex((d) => 'undo' in d && d.undo === only) : all.length - 1, m = i < 0 ? undefined : all.splice(i, 1)[0];
       if (!m) return;
       if ('undo' in m) { try { await m.undo(); } catch (e) { console.error('Literature Reader', e); new Notice(`This could not be taken back: ${(e as Error).message}`, 8000); } await this.refresh(v); return; }
       let same = false;
@@ -719,7 +762,7 @@ export default class LiteratureReaderPlugin extends Plugin {
     try {
       await this.attach(doc, pdf, key);
       const label = doc.label?.bind(doc) ?? printed({ pages: doc.pages, labels: doc.labels, edges: (await doc.edges())!, set });
-      if (p.kind === 'text') return { label, quote: w.quote, quoted: w.quoted, rects: await boxes(doc, p) };
+      if (p.kind === 'text') return { label, quote: w.quote, quoted: w.quoted, rects: await boxes(doc, p), parts: w.heard };
       const picture = await doc.picture(p.page, p.box);
       return { label, quote: '', rect: await doc.rect(p.page, p.box), picture: Promise.resolve(picture) };
     } finally { doc.close(); }
@@ -743,12 +786,12 @@ export default class LiteratureReaderPlugin extends Plugin {
   private into(w: Waiting): TFile | null { return w.into ? this.app.vault.getFileByPath(w.into) : null; }
   /** Null: it is not in a note. If it went to the clipboard it is done with. */
   private async highlight(pdf: TFile, w: Waiting, source: () => Promise<Source>): Promise<{ note: TFile; w: Written } | null> {
-    const { picked, color } = w, parts = partsOf(picked);
-    const c: Capture = { color, concepts: w.concepts ?? (w.concept ? [w.concept] : []), quote: w.quote, quoted: w.quoted, label: labelOf(parts, (p) => ({ text: String(p), sure: false, ...(isEpub(w.pdf) ? { as: `section ${p}` } : {}) })), links: linksTo(parts, undefined, color) };
+    const { picked, color } = w, parts = partsOf(picked), at = w.heard ?? parts;
+    const c: Capture = { color, concepts: w.concepts ?? (w.concept ? [w.concept] : []), quote: w.quote, quoted: w.quoted, label: labelOf(parts, (p) => ({ text: String(p), sure: false, ...(isEpub(w.pdf) ? { as: `section ${p}` } : {}) })), links: linksTo(at, undefined, color) };
     let near = pdf, why = 'The highlight could not be read from the file.';
     try {
       const s = await source();
-      c.label = labelOf(parts, (p, at) => s.label(p, at)); c.quote = s.quote; c.quoted = s.quoted; c.links = linksTo(parts, s.rect ? [s.rect] : s.rects, color);
+      c.label = labelOf(s.parts ?? parts, (p, at) => s.label(p, at)); c.quote = s.quote; c.quoted = s.quoted; c.links = linksTo(at, s.rect ? [s.rect] : s.rects, color);
       why = 'It has no note, and none could be made.';
       const note = near = await this.adding.noteFor(pdf);
       await this.fresh(pdf, w, c, note);
@@ -913,8 +956,9 @@ export default class LiteratureReaderPlugin extends Plugin {
     for (let n = -1; n !== this.jobs.size + this.refreshing.size;) { n = this.jobs.size + this.refreshing.size; await Promise.all([...this.jobs.values(), ...this.refreshing]); }
   }
 
-  /** EPUBs open here, unless another plugin of your opens them already. */
+  /** Recordings open here; EPUBs too, unless another plugin of your opens them already. */
   takeBooks(): void {
+    try { this.registerExtensions(['tape'], TAPE); } catch (e) { console.warn('Literature Reader: recordings stay with another plugin.', e); }
     const has = (this.app as unknown as { viewRegistry?: { getTypeByExtension?(e: string): string | undefined } }).viewRegistry?.getTypeByExtension?.('epub');
     if (has && has !== BOOK) return;
     try { this.registerExtensions(['epub'], BOOK); } catch (e) { console.warn('Literature Reader: EPUBs stay with another plugin.', e); }
@@ -1001,7 +1045,7 @@ export default class LiteratureReaderPlugin extends Plugin {
   async newSource(v: ReaderView, picked: Picked): Promise<SourceWindow | null> {
     const pdf = v.file, doc = v.doc, key = v.fingerprint;
     if (picked.kind !== 'text' || !pdf || !doc) return null;
-    const reference = v.margin(picked), { quote } = v.quoteOf(picked, v.itemsOf(picked), doc, 'none'), rects = boxes(doc, picked);
+    const reference = v.margin(picked), { quote } = v.quoteOf(picked, v.itemsOf(picked), doc, 'none'), rects = boxes(doc, picked), at0 = heardAt(doc, picked.parts);
     rects.catch(() => {});
     try {
       const own = await this.adding.noteFor(pdf), link = (f: TFile): string => this.app.metadataCache.fileToLinktext(f, '', true), known = (): Record<string, string> => this.data.short?.[key] ?? {};
@@ -1018,8 +1062,8 @@ export default class LiteratureReaderPlugin extends Plugin {
           if (short) { this.data.short = { ...this.data.short, [key]: { ...known(), [short]: o.title } }; this.save(); }
           let note = this.sourceOf(o.title, o.ref);
           if (!note) {
-            const color = this.data.color ?? inUse(this.prefs().colors)[0]?.id ?? '', parts = partsOf(picked), label = whereIn(o.ref);
-            const callout = this.writer.callout(own, pdf, { color, concepts: [], quote, label, links: linksTo(parts, await rects, color) }), book = [...this.maker.kinds(), ...DEFAULT_KINDS].find((k) => k.id === 'book')!, at = [...this.maker.kinds(), ...DEFAULT_KINDS].find((k) => k.id === 'concept')!.folder;
+            const color = this.data.color ?? inUse(this.prefs().colors)[0]?.id ?? '', label = whereIn(o.ref);
+            const callout = this.writer.callout(own, pdf, { color, concepts: [], quote, label, links: linksTo(at0, await rects, color) }), book = [...this.maker.kinds(), ...DEFAULT_KINDS].find((k) => k.id === 'book')!, at = [...this.maker.kinds(), ...DEFAULT_KINDS].find((k) => k.id === 'concept')!.folder;
             const made = text(o, callout), path = normalizePath(join(at, `${made.file}.md`));
             if (await this.app.vault.adapter.exists(path)) throw new Error(`There is another note called ${made.file} already.`);
             const { note: of } = await this.maker.make(book, o.title, own, short ? { aliases: [short] } : {});
@@ -1141,11 +1185,15 @@ async function boxes(doc: Opened, picked: Picked & { kind: 'text' }): Promise<(R
   }));
 }
 
+/** The chapters it names; a recording has none. */
+const chaptersOf = (doc: Opened | null | undefined): Doc['outline'] => (doc && !doc.timed ? doc.outline : []);
 /** The pages of a passage, and where on them. */
 const partsOf = (p: Picked): { page: number; range?: Span }[] => (p.kind === 'text' ? p.parts : [{ page: p.page }]);
 /** `rects`: the box of each part that is kept as one. */
 const linksTo = (parts: { page: number; range?: Span }[], rects?: (Rect | undefined)[], color?: string): PdfLink[] => parts.map((p, i) => ({ path: '', page: p.page, ...(rects?.[i] ? { rect: rects[i] } : p.range ? { range: p.range } : {}), ...(color ? { color } : {}) }));
 /** From where it begins to where it ends: in a book without pages a printed page may end inside a paragraph. */
+/** Places as a link counts them: of a recording, in the letters that were heard, whatever has been corrected since. */
+const heardAt = (doc: Opened, parts: { page: number; range?: Span }[]): { page: number; range?: Span }[] => parts.map((p) => (p.range && doc.toLink ? { ...p, range: doc.toLink(p.page, p.range) } : p));
 const labelOf = (parts: { page: number; range?: Span }[], of: (page: number, at?: Spot) => Printed): string => span(parts.flatMap((p) => (p.range ? [p.range.from, p.range.to] : [undefined]).map((at) => locator(of(p.page, at), p.page))));
 const plain = (note: TFile): string => note.name.replace(/\.md$/, '');
 /** `p 12` and `p 13` together are `p 12–13`. */

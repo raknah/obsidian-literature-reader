@@ -50,6 +50,7 @@
 /* An EPUB: its text in the type of your notes, a section below the other. */
 .pdfr-section .pdfr-sheet { position: relative; }
 .pdfr-section { overflow: visible; }
+.pdfr-prose.pdfr-prose.pdfr-prose { --font-text: var(--font-interface); font-family: var(--font-interface); }
 .pdfr-prose.pdfr-prose { display: flow-root; font-size: calc(var(--font-text-size, 16px) * var(--pdfr-size, 1)); line-height: var(--pdfr-line, 1.6); letter-spacing: var(--pdfr-letters, 0); word-spacing: var(--pdfr-words, 0); text-align: var(--pdfr-align, start); overflow-wrap: break-word; hyphens: var(--pdfr-hyphens, auto); -webkit-text-stroke-width: var(--pdfr-hair, 0); animation: pdfr-in .16s ease-out; }
 .pdfr-prose p { margin: 0 0 .8em; }
 .pdfr-prose > :first-child { margin-top: 0; }
@@ -121,7 +122,7 @@ body { --pdfr-own-paper: var(--background-primary); --pdfr-own-ink: var(--text-n
 .pdfr .pdfr-look button:disabled { opacity: .3; background: none; cursor: default; }
 .pdfr .pdfr-look button:focus-visible { box-shadow: 0 0 0 1.5px var(--background-modifier-border-focus); }
 .pdfr-look-size { display: grid; grid-template-columns: 1fr 1.2fr 1fr; align-items: center; padding-bottom: 6px; margin-bottom: 6px; border-bottom: 1px solid var(--background-modifier-border); }
-.pdfr .pdfr-look-size > button { height: 48px; font: 400 15px/1 var(--font-text); }
+.pdfr .pdfr-look-size > button { height: 48px; font: 400 15px/1 var(--font-interface); }
 .pdfr .pdfr-look-size > button:last-child { font-size: 25px; }
 .pdfr-look-size > div { display: flex; flex-direction: column; align-items: center; }
 .pdfr .pdfr-look-size > div button { height: 26px; padding: 0 10px; font-variant-numeric: tabular-nums; }
@@ -137,7 +138,7 @@ body { --pdfr-own-paper: var(--background-primary); --pdfr-own-ink: var(--text-n
 .pdfr .pdfr-look-pick button { height: 32px; padding: 0 11px; color: var(--text-muted); }
 .pdfr .pdfr-look-pick button.is-on { background: var(--background-modifier-hover); color: var(--text-normal); }
 .pdfr-look-papers { display: flex; gap: 10px; padding-inline-end: 8px; }
-.pdfr .pdfr-look button.pdfr-swatch { width: 32px; height: 32px; padding: 0; border-radius: 50%; corner-shape: round; font: 400 15px/1 var(--font-text); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-normal) 25%, transparent); }
+.pdfr .pdfr-look button.pdfr-swatch { width: 32px; height: 32px; padding: 0; border-radius: 50%; corner-shape: round; font: 400 15px/1 var(--font-interface); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-normal) 25%, transparent); }
 .pdfr .pdfr-look button.pdfr-swatch.is-white { background: #fff; color: #1d1d1f; }
 .pdfr .pdfr-look button.pdfr-swatch.is-sepia { background: #f5ecd9; color: #43341f; }
 .pdfr .pdfr-look button.pdfr-swatch.is-night { background: #121212; color: #c9c6c0; }
@@ -299,6 +300,8 @@ body { --pdfr-own-paper: var(--background-primary); --pdfr-own-ink: var(--text-n
 /* A scan: what is missing, and what is being done about it. */
 .pdfr-say { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 6; display: flex; align-items: center; gap: 4px; width: max-content; max-width: calc(100% - 32px); box-sizing: border-box; min-height: 44px; padding: 0 6px 0 20px; border-radius: 22px; background: var(--background-primary); box-shadow: 0 0 0 1px var(--background-modifier-border), 0 10px 32px rgba(0,0,0,.14); font: var(--font-ui-small)/1.3 var(--font-interface); color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .pdfr-say > span { margin-right: 10px; }
+/* In the dark a shadow is not seen: the edge has to carry it. */
+:is(.theme-dark .pdfr:not(.pdfr-light, .pdfr-original), .pdfr-night:not(.pdfr-original)) :is(.pdfr-say, .pdfr-again) { box-shadow: 0 0 0 1px color-mix(in srgb, var(--text-normal) 30%, transparent), 0 10px 32px rgba(0,0,0,.5); }
 .pdfr .pdfr-say button { height: 32px; padding: 0 14px; border: 0; border-radius: 16px; background: transparent; box-shadow: none; font: inherit; color: var(--text-normal); white-space: nowrap; cursor: pointer; }
 .pdfr .pdfr-say button:hover { background: var(--background-modifier-hover); }
 
@@ -326,7 +329,7 @@ body .pdfr-note :is(.is-live-preview, .markdown-preview-view) :where(.pdfr-entry
 .pdfr-which { display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 24px 30px 12vh; overflow: auto; }
 .pdfr-which-in { width: min(420px, 100%); margin: auto 0; }
 .pdfr-looking { text-align: center; opacity: .6; animation: pdfr-in .3s .25s ease-out backwards; }
-.pdfr-which h2 { margin: 0 0 6px; font: 700 21px/1.3 var(--font-text); color: var(--text-normal); }
+.pdfr-which h2 { margin: 0 0 6px; font: 700 21px/1.3 var(--font-interface); color: var(--text-normal); }
 .pdfr-which h2 + p { margin: 0 0 20px; color: var(--text-muted); }
 .pdfr-which input[type='text'] { width: 100%; height: 44px; padding: 0 15px; border: 0; border-radius: 12px; background: none; box-shadow: 0 0 0 1px var(--background-modifier-border); font: inherit; }
 .pdfr-which input[type='text']:focus { outline: none; box-shadow: 0 0 0 1.5px var(--background-modifier-border-focus); }
@@ -334,7 +337,7 @@ body .pdfr-note :is(.is-live-preview, .markdown-preview-view) :where(.pdfr-entry
 .pdfr-found p { margin: 0; padding: 10px 15px; color: var(--text-muted); }
 .pdfr-which button { border: 0; background: none; box-shadow: none; font: inherit; color: inherit; cursor: pointer; }
 .pdfr-found button { display: block; width: 100%; height: auto; min-height: 44px; padding: 10px 15px; border-radius: 12px; text-align: left; white-space: normal; line-height: 1.4; }
-.pdfr-found button b { display: block; font: 400 15px/1.4 var(--font-text); color: var(--text-normal); }
+.pdfr-found button b { display: block; font: 400 15px/1.4 var(--font-interface); color: var(--text-normal); }
 .pdfr-found button small { font-size: 13px; color: var(--text-muted); }
 .pdfr-found button.is-at, .pdfr-found button:hover, .pdfr-found button:focus-visible { background: var(--background-modifier-hover); outline: none; box-shadow: none; }
 .pdfr-which button.pdfr-other { height: 44px; padding: 0 15px; border-radius: 12px; color: var(--text-muted); }
@@ -350,7 +353,7 @@ body .pdfr-note :is(.is-live-preview, .markdown-preview-view) :where(.pdfr-entry
 
 /* The top of a literature note. It is drawn above the properties and is not in the note. */
 .pdfr-note .inline-title { margin: 0 0 10px; font: 400 13px/1.4 var(--font-interface); letter-spacing: 0; color: var(--text-muted); }
-.pdfr-named .inline-title { margin: 0 0 14px; font: 700 27px/1.24 var(--font-text); color: var(--text-normal); }
+.pdfr-named .inline-title { margin: 0 0 14px; font: 700 27px/1.24 var(--font-interface); color: var(--text-normal); }
 .pdfr-named.pdfr-covered .inline-title { padding-inline-end: 120px; }
 .pdfr-named .pdfr-head .pdfr-top img { margin-top: -47px; }
 .pdfr-named .pdfr-by { margin-top: 0; }
@@ -359,12 +362,12 @@ body .pdfr-note :is(.is-live-preview, .markdown-preview-view) :where(.pdfr-entry
 .pdfr-top { display: flex; gap: 28px; align-items: flex-start; justify-content: space-between; }
 .pdfr-top > div { min-width: 0; }
 .pdfr-head .pdfr-top img { flex: none; width: 92px; border-radius: 4px; box-shadow: 0 0 0 1px var(--background-modifier-border), 0 6px 18px rgba(0,0,0,.12); }
-.pdfr-title { font: 700 27px/1.24 var(--font-text); text-wrap: balance; overflow-wrap: break-word; }
+.pdfr-title { font: 700 27px/1.24 var(--font-interface); text-wrap: balance; overflow-wrap: break-word; }
 .pdfr-by { margin-top: 14px; font: 400 15px/1.5 var(--font-interface); }
 .pdfr-head .pdfr-by button { display: inline; height: auto; min-height: 0; padding: 0; border: 0; border-radius: 3px; background: none; box-shadow: none; font: inherit; color: inherit; white-space: normal; cursor: pointer; }
 .pdfr-head .pdfr-by button.pdfr-more { color: var(--text-muted); }
 .pdfr-head .pdfr-by button:hover { color: var(--text-accent); }
-.pdfr-in { margin-top: 2px; font: italic 300 15px/1.5 var(--font-text); color: var(--text-muted); }
+.pdfr-in { margin-top: 2px; font: italic 300 15px/1.5 var(--font-interface); color: var(--text-muted); }
 .pdfr-line { position: relative; height: 18px; margin-top: 24px; }
 .pdfr-line.is-known { cursor: pointer; }
 .pdfr-line.is-known::after { content: ''; position: absolute; inset: -14px 0 -4px; }
@@ -378,7 +381,7 @@ body .pdfr-note :is(.is-live-preview, .markdown-preview-view) :where(.pdfr-entry
 .pdfr-head .pdfr-go button.pdfr-quiet:only-child { margin-left: 0; }
 .pdfr-head .pdfr-go button:hover { color: var(--text-normal); }
 .pdfr-head button:focus-visible { outline: 1.5px solid var(--background-modifier-border-focus); outline-offset: 3px; }
-.pdfr-abstract { margin: 6px 0 4px; font: 300 15px/1.62 var(--font-text); }
+.pdfr-abstract { margin: 6px 0 4px; font: 300 15px/1.62 var(--font-interface); }
 /* Its properties: dates and names in words, and the citation as one row on Obsidian's own grid. */
 .metadata-container .metadata-properties .metadata-property.pdfr-said .metadata-property-value .mod-unknown { color: var(--metadata-input-text-color); white-space: normal; }
 .metadata-property.pdfr-said > .metadata-property-warning-icon { display: none; }
@@ -400,7 +403,7 @@ body .pdfr-note :is(.is-live-preview, .markdown-preview-view) :where(.pdfr-entry
 
 /* The window of the ribbon button, and the form for a reference. */
 .modal.pdfr-window { width: min(480px, calc(100vw - 40px)); padding: 22px 24px 20px; border-radius: 18px; transition: box-shadow .16s ease-out; }
-.modal.pdfr-window .modal-title { margin: 0 0 14px; font: 700 21px/1.3 var(--font-text); }
+.modal.pdfr-window .modal-title { margin: 0 0 14px; font: 700 21px/1.3 var(--font-interface); }
 .modal.pdfr-window.is-over { box-shadow: 0 0 0 2px var(--text-accent); }
 .pdfr-window .modal-content.pdfr-which { display: block; padding: 0; overflow: visible; }
 .pdfr-window .pdfr-which-in { width: 100%; }
@@ -421,7 +424,7 @@ body .pdfr-note :is(.is-live-preview, .markdown-preview-view) :where(.pdfr-entry
 .pdfr-footed .markdown-source-view.mod-cm6 .cm-sizer:not(.has-backlinks) > .cm-contentContainer { flex: 0 0 auto; }
 .pdfr-footed .markdown-source-view.mod-cm6 .cm-sizer:not(.has-backlinks) > .cm-contentContainer > .cm-content { padding-bottom: 32px; }
 .markdown-source-view.mod-cm6 .cm-sizer:not(.has-backlinks) > .pdfr-passages { padding-bottom: var(--editor-bottom-space); }
-.pdfr-passages { margin: 8px 0 28px; font: 400 15px/1.55 var(--font-text); color: var(--text-normal); }
+.pdfr-passages { margin: 8px 0 28px; font: 400 15px/1.55 var(--font-interface); color: var(--text-normal); }
 .pdfr-passages-top { display: flex; gap: 8px; padding-top: 14px; border-top: 1px solid var(--background-modifier-border); font: 500 14px/1.4 var(--font-interface); }
 .pdfr-passages-top .pdfr-count { font-weight: 400; color: var(--text-muted); }
 .pdfr-book { margin: 16px 0 6px; font: 400 14px/1.5 var(--font-interface); color: var(--text-muted); }
@@ -455,8 +458,8 @@ body [data-callout="hl"][data-callout="hl"] .callout-title code { --vault-inline
 body .callout[data-callout="hl"][data-callout="hl"] .callout-title.callout-title.callout-title.callout-title.callout-title code::after { content: none; }
 body [data-callout="hl"][data-callout="hl"] .callout-title a.internal-link { border: 0; opacity: 1; color: var(--text-muted); font-weight: 400; text-decoration: none; }
 body [data-callout="hl"][data-callout="hl"] .callout-title a.internal-link:hover { color: var(--text-accent); }
-body [data-callout="hl"][data-callout="hl"] .callout-title a.internal-link:is([data-href*=".pdf"], [data-href*=".epub"]) { order: 1; margin-inline-start: -10px; }
-body [data-callout="hl"][data-callout="hl"] .callout-title a.internal-link:not([data-href*=".pdf"], [data-href*=".epub"]) { order: 2; }
+body [data-callout="hl"][data-callout="hl"] .callout-title a.internal-link:is([data-href*=".pdf"], [data-href*=".epub"], [data-href*=".tape"]) { order: 1; margin-inline-start: -10px; }
+body [data-callout="hl"][data-callout="hl"] .callout-title a.internal-link:not([data-href*=".pdf"], [data-href*=".epub"], [data-href*=".tape"]) { order: 2; }
 /* Or above them, as in the note. The gap belongs to the words: without any there is none. */
 .pdfr-page-top [data-callout="hl"][data-callout="hl"] .callout-title { order: 0; margin: 0; }
 .pdfr-page-top [data-callout="hl"][data-callout="hl"] .callout-content > :first-child { margin-top: 8px; }
@@ -471,16 +474,16 @@ body [data-callout="hl"][data-callout="hl"] .callout-title a.internal-link:not([
 .pdfr-bottom .pdfr-kept.pdfr-kept [data-callout="hl"] { position: relative; display: flex; flex-direction: column; margin: 16px 0; padding: 0; padding-inline-start: 92px; border: 0; border-left: 3px solid var(--text-faint); border-radius: 0; background: none; box-shadow: none; }
 .pdfr-bottom .pdfr-kept.pdfr-kept [data-callout="hl"].pdfr-hl-spaced { border-left-color: var(--hl-rule-spaced, #c9a227); }
 .pdfr-bottom .pdfr-kept.pdfr-kept [data-callout="hl"].pdfr-hl-tagged { border-left-color: var(--hl-rule-tagged, var(--text-accent)); }
-.pdfr-bottom .pdfr-kept.pdfr-kept [data-callout="hl"] .callout-content { order: 1; margin: 0; padding: 0; font: 400 15px/1.55 var(--font-text); }
+.pdfr-bottom .pdfr-kept.pdfr-kept [data-callout="hl"] .callout-content { order: 1; margin: 0; padding: 0; font: 400 15px/1.55 var(--font-interface); }
 .pdfr-bottom .pdfr-kept.pdfr-kept [data-callout="hl"] .callout-content p { margin: 0; line-height: inherit; }
 .pdfr-bottom .pdfr-kept.pdfr-kept [data-callout="hl"] .callout-content p + p { margin-top: 1.55em; }
 /* The page number is the link to its page, as under a tag: the arrow lies over it, unseen. A second arrow is the same highlight on the next page. */
 .pdfr-bottom .pdfr-kept.pdfr-kept [data-callout="hl"] .callout-title { position: static; margin: 0; }
 .pdfr-bottom .pdfr-kept.pdfr-kept [data-callout="hl"].pdfr-hl-tagged .callout-title { margin-top: 5px; }
 .pdfr-bottom .pdfr-kept.pdfr-kept [data-callout="hl"] .callout-title code { position: absolute; inset: 0 auto auto 0; box-sizing: border-box; width: 92px; padding: 0 6px 0 12px; font: 400 13px/23px var(--font-interface); color: var(--vault-teal, var(--text-normal)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pdfr-bottom .pdfr-kept.pdfr-kept [data-callout="hl"] .callout-title a.internal-link:is([data-href*=".pdf"], [data-href*=".epub"]) { position: absolute; inset: 0 auto auto 0; z-index: 1; width: 92px; height: 23px; margin: 0; font-size: 0; }
-.pdfr-bottom .pdfr-kept.pdfr-kept [data-callout="hl"] .callout-title a.internal-link:is([data-href*=".pdf"], [data-href*=".epub"]) ~ a:is([data-href*=".pdf"], [data-href*=".epub"]) { display: none; }
-.pdfr-bottom .pdfr-kept.pdfr-kept [data-callout="hl"] .callout-title:has(a:is([data-href*=".pdf"], [data-href*=".epub"]):hover) code { color: var(--text-accent); }
+.pdfr-bottom .pdfr-kept.pdfr-kept [data-callout="hl"] .callout-title a.internal-link:is([data-href*=".pdf"], [data-href*=".epub"], [data-href*=".tape"]) { position: absolute; inset: 0 auto auto 0; z-index: 1; width: 92px; height: 23px; margin: 0; font-size: 0; }
+.pdfr-bottom .pdfr-kept.pdfr-kept [data-callout="hl"] .callout-title a.internal-link:is([data-href*=".pdf"], [data-href*=".epub"], [data-href*=".tape"]) ~ a:is([data-href*=".pdf"], [data-href*=".epub"], [data-href*=".tape"]) { display: none; }
+.pdfr-bottom .pdfr-kept.pdfr-kept [data-callout="hl"] .callout-title:has(a:is([data-href*=".pdf"], [data-href*=".epub"], [data-href*=".tape"]):hover) code { color: var(--text-accent); }
 /* Above the words, the tags stand on the line of the page number. */
 .pdfr-bottom.pdfr-page-top .pdfr-kept.pdfr-kept [data-callout="hl"].pdfr-hl-tagged .callout-title { margin: 0; line-height: 23px; }
 .pdfr-bottom.pdfr-page-top .pdfr-kept.pdfr-kept [data-callout="hl"].pdfr-hl-tagged .callout-content > :first-child { margin-top: 5px; }
@@ -493,7 +496,7 @@ body.pdfr-bottom .pdfr-kept-top.pdfr-kept-top.pdfr-kept-top::after { content: at
 .pdfr-bottom .embedded-backlinks .backlink-pane > .tree-item-self { margin-inline-start: -8px; font: 500 14px/1.4 var(--font-interface); color: var(--text-normal); }
 .pdfr-bottom .embedded-backlinks .backlink-pane > .tree-item-self .tree-item-flair { font: 400 14px/1.4 var(--font-interface); color: var(--text-muted); background: none; }
 .pdfr-bottom .embedded-backlinks .search-result-file-title { margin-inline-start: -8px; font: 400 14px/1.5 var(--font-interface); color: var(--text-muted); }
-.pdfr-bottom .embedded-backlinks .search-result-file-matches { margin: 6px 0 16px; border-radius: 0; background: none; box-shadow: none; overflow: visible; font: 400 15px/1.55 var(--font-text); color: var(--text-normal); }
+.pdfr-bottom .embedded-backlinks .search-result-file-matches { margin: 6px 0 16px; border-radius: 0; background: none; box-shadow: none; overflow: visible; font: 400 15px/1.55 var(--font-interface); color: var(--text-normal); }
 .pdfr-bottom .embedded-backlinks .search-result-file-match { margin: 10px 0; padding: 0; padding-inline-start: 12px; border: 0; border-inline-start: 3px solid var(--text-faint); background: none; }
 .pdfr-bottom .embedded-backlinks .search-result-file-match:hover { background: none; color: var(--text-accent); }
 body.pdfr-bottom .pdfr-kept-rule.pdfr-kept-rule { margin-block: 24px 14px; padding: 0; }
@@ -503,7 +506,7 @@ body.pdfr-bottom .pdfr-kept-rule.pdfr-kept-rule { margin-block: 24px 14px; paddi
 .pdfr-to-note small { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-ui-smaller); color: var(--text-muted); }
 
 /* The quotation of a page number, beside the pointer. */
-.pdfr-peek { position: fixed; z-index: var(--layer-popover); box-sizing: border-box; width: min(460px, calc(100vw - 24px)); padding: 14px 16px 14px 14px; border-radius: 14px; background: var(--background-primary); box-shadow: 0 0 0 1px var(--background-modifier-border), 0 10px 32px rgba(0,0,0,.14); font: 400 15px/1.55 var(--font-text); color: var(--text-normal); animation: pdfr-pen .16s ease-out; }
+.pdfr-peek { position: fixed; z-index: var(--layer-popover); box-sizing: border-box; width: min(460px, calc(100vw - 24px)); padding: 14px 16px 14px 14px; border-radius: 14px; background: var(--background-primary); box-shadow: 0 0 0 1px var(--background-modifier-border), 0 10px 32px rgba(0,0,0,.14); font: 400 15px/1.55 var(--font-interface); color: var(--text-normal); animation: pdfr-pen .16s ease-out; }
 .pdfr-peek .pdfr-passage { margin: 0; }
 .pdfr-peek .pdfr-quote { display: block; max-height: min(320px, 45vh); overflow-y: auto; }
 .pdfr-peek button.pdfr-peek-do { display: block; height: 30px; margin: 10px 0 -4px 57px; padding: 0 10px; border: 0; border-radius: 8px; background: none; box-shadow: none; font: 400 13px/1 var(--font-interface); color: var(--text-muted); cursor: pointer; }
@@ -516,21 +519,21 @@ body.pdfr-bottom .pdfr-kept-rule.pdfr-kept-rule { margin-block: 24px 14px; paddi
 .pdfr-sit-list:focus, .pdfr-sit-list:focus-visible { outline: none; box-shadow: none; }
 .pdfr-sit-list { max-height: min(520px, 58vh); overflow-y: auto; margin: 0 -8px; padding: 0 8px; }
 .pdfr-one { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 16px; min-height: 44px; padding: 4px 8px 4px 12px; border-radius: 10px; }
-.pdfr-one > span { flex: 1 1 160px; min-width: 0; font: 400 16px/1.4 var(--font-text); overflow-wrap: anywhere; }
+.pdfr-one > span { flex: 1 1 160px; min-width: 0; font: 400 16px/1.4 var(--font-interface); overflow-wrap: anywhere; }
 .pdfr-one.is-at { background: var(--background-modifier-hover); }
 .pdfr-sit-kinds { display: flex; flex-wrap: wrap; gap: 2px; }
 .pdfr-window .pdfr-sit-kinds button { height: 32px; padding: 0 10px; border: 0; border-radius: 8px; background: none; box-shadow: none; font: inherit; color: var(--text-muted); cursor: pointer; }
 .pdfr-window .pdfr-sit-kinds button:hover { color: var(--text-normal); }
 .pdfr-window .pdfr-sit-kinds button.is-on { color: var(--text-accent); background: color-mix(in srgb, var(--text-accent) 12%, transparent); }
 .pdfr-sit-kinds kbd, .pdfr-value kbd { margin-inline-start: 6px; padding: 0; border: 0; background: none; box-shadow: none; font: inherit; font-size: 12px; color: var(--text-faint); }
-.pdfr-about { padding: 18px 0 4px 12px; font: 600 16px/1.4 var(--font-text); }
+.pdfr-about { padding: 18px 0 4px 12px; font: 600 16px/1.4 var(--font-interface); }
 .pdfr-about:first-child { padding-top: 2px; }
 .pdfr-ask { display: grid; grid-template-columns: 96px 1fr; align-items: baseline; padding: 7px 12px; border-radius: 10px; cursor: pointer; }
 .pdfr-ask.is-now { background: var(--background-modifier-hover); cursor: default; }
 .pdfr-chapters .pdfr-ask { cursor: default; }
 .pdfr-ask > span { color: var(--text-muted); }
 .pdfr-sit-value { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; min-height: 22px; }
-.pdfr-sit-had { font: 400 15px/1.5 var(--font-text); }
+.pdfr-sit-had { font: 400 15px/1.5 var(--font-interface); }
 .pdfr-sit-had:not(:last-of-type)::after { content: ','; }
 .pdfr-window .pdfr-sit-value input { flex: 1 1 160px; height: 32px; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; outline: none; font: inherit; }
 .pdfr-sit-used { flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 4px; }
@@ -556,6 +559,16 @@ body.pdfr-bottom .pdfr-kept-rule.pdfr-kept-rule { margin-block: 24px 14px; paddi
 .pdfr-window .pdfr-names button { display: block; width: 100%; height: 36px; padding: 0 12px; border: 0; border-radius: 9px; background: none; box-shadow: none; font: inherit; color: inherit; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
 .pdfr-window .pdfr-names button.is-at, .pdfr-window .pdfr-names button:hover { background: var(--background-modifier-hover); }
 .pdfr-there { margin: 10px 0 8px; color: var(--text-muted); }
+.pdfr-head.is-offer { margin-bottom: 6px; }
+/* The files of one recording, in the order they are played. */
+.pdfr-parts { margin: 0 0 6px; padding: 0; list-style: none; counter-reset: part; max-height: 264px; overflow-y: auto; }
+.pdfr-parts li { display: flex; align-items: center; gap: 2px; min-height: 36px; counter-increment: part; }
+.pdfr-parts li::before { content: counter(part); flex: none; width: 1.9em; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.pdfr-parts li span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pdfr-parts button { flex: none; width: 32px; height: 32px; }
+.pdfr-parts button:disabled { opacity: .25; }
+.is-mobile .pdfr-parts li { min-height: 46px; }
+.is-mobile .pdfr-parts button { width: 44px; height: 44px; }
 .pdfr-there:empty, .pdfr-form .pdfr-wrong.is-spare:empty { display: none; }
 .pdfr-wrong { margin: 10px 0 0; min-height: 1.5em; color: var(--text-error); }
 /* The window Source: a hint stands beside its field, or below it where there is no room. */
@@ -570,14 +583,14 @@ body.pdfr-bottom .pdfr-kept-rule.pdfr-kept-rule { margin-block: 24px 14px; paddi
 .pdfr-window .pdfr-foot button { height: 44px; padding: 0 20px; border-radius: 12px; }
 /* Export article. The sheet is a piece of your article as Pandoc sets it; below it are three rows and one button. */
 .modal.pdfr-window.pdfr-export { width: min(520px, calc(100vw - 32px)); }
-.pdfr-sample { position: relative; height: 252px; overflow: hidden; margin: 0 -4px 10px; padding: 20px 26px 0; border: 1px solid var(--background-modifier-border); border-bottom: 0; border-radius: 4px 4px 0 0; background: var(--background-primary); font: 400 14px/1.58 var(--font-text); color: var(--text-normal); user-select: text; -webkit-mask-image: linear-gradient(#000 80%, transparent); mask-image: linear-gradient(#000 80%, transparent); transition: opacity .16s ease, height .24s cubic-bezier(.2,.8,.2,1); }
+.pdfr-sample { position: relative; height: 252px; overflow: hidden; margin: 0 -4px 10px; padding: 20px 26px 0; border: 1px solid var(--background-modifier-border); border-bottom: 0; border-radius: 4px 4px 0 0; background: var(--background-primary); font: 400 14px/1.58 var(--font-interface); color: var(--text-normal); user-select: text; -webkit-mask-image: linear-gradient(#000 80%, transparent); mask-image: linear-gradient(#000 80%, transparent); transition: opacity .16s ease, height .24s cubic-bezier(.2,.8,.2,1); }
 .theme-light .pdfr-sample { background: #fff; }
 /* With the references open there is room for the text only, so that Export stays in view. */
 .pdfr-sample.is-short { height: 124px; }
 .pdfr-sample.is-waiting { opacity: .38; }
 .pdfr-sample:empty { opacity: 0; }
 .pdfr-sample p { margin: 0 0 12px; }
-.pdfr-sample h4 { margin: 0 0 6px; font: 700 14px/1.5 var(--font-text); color: inherit; }
+.pdfr-sample h4 { margin: 0 0 6px; font: 700 14px/1.5 var(--font-interface); color: inherit; }
 .pdfr-sample :is(em, strong, i, b) { color: inherit; }
 .pdfr-sample a { color: inherit; text-decoration: none; pointer-events: none; }
 .pdfr-sample sup { font-size: .72em; line-height: 0; }
@@ -603,7 +616,7 @@ body.pdfr-bottom .pdfr-kept-rule.pdfr-kept-rule { margin-block: 24px 14px; paddi
 .pdfr-checks { max-height: clamp(110px, calc(85vh - 440px), 260px); overflow-y: auto; padding: 2px 0 8px; }
 .pdfr-check { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 14px; align-items: center; padding: 8px 2px 8px 100px; }
 .pdfr-check + .pdfr-check { border-top: 1px solid color-mix(in srgb, var(--background-modifier-border) 55%, transparent); }
-.pdfr-check b { display: block; font: 400 14px/1.4 var(--font-text); overflow-wrap: anywhere; }
+.pdfr-check b { display: block; font: 400 14px/1.4 var(--font-interface); overflow-wrap: anywhere; }
 .pdfr-check small { display: block; font-size: 13px; line-height: 1.4; color: var(--text-muted); overflow-wrap: anywhere; }
 .pdfr-export .pdfr-check button, .pdfr-export .pdfr-install button { height: 34px; padding: 0 12px; border: 0; border-radius: 9px; background: none; box-shadow: 0 0 0 1px var(--background-modifier-border); font: inherit; color: inherit; cursor: pointer; }
 .pdfr-export .pdfr-check button:hover, .pdfr-export .pdfr-install button:hover { background: var(--background-modifier-hover); }
@@ -627,7 +640,7 @@ body.pdfr-bottom .pdfr-kept-rule.pdfr-kept-rule { margin-block: 24px 14px; paddi
 .pdfr-exported button { height: 34px; padding: 0 10px; border: 0; border-radius: 8px; background: none; box-shadow: none; font: inherit; color: var(--vault-teal, var(--text-accent)); cursor: pointer; }
 .pdfr-exported button:hover { background: var(--background-modifier-hover); }
 /* References suggested while you write. */
-.suggestion-item.pdfr-cite b { display: block; font: 400 15px/1.4 var(--font-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.suggestion-item.pdfr-cite b { display: block; font: 400 15px/1.4 var(--font-interface); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .suggestion-item.pdfr-cite small { font-size: 13px; color: var(--text-muted); }
 @media (max-width: 560px) { .pdfr-check { padding-inline-start: 0; } }
 @media (prefers-reduced-motion: reduce) { .pdfr-sample, .pdfr-chevron { transition: none; } .pdfr-sample.is-new :is(.citation, .csl-entry) { animation: none; } }
@@ -705,3 +718,241 @@ body .markdown-source-view.is-live-preview .pdfr-ref.pdfr-ref * { font-family: i
 body .markdown-source-view.is-live-preview .cm-underline:has(.pdfr-ref) { text-decoration: none; }
 /* A callout not yet arrived, while its stroke flies to the note. */
 .pdfr-unflown { clip-path: inset(0 0 100% 0); }
+
+/* ---- a recording: what is said, under the tape (src/literature-reader/tape-view.ts) ---- */
+.view-content.pdfr-tape { position: relative; display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+/* The deck takes its quarter of the whole pane, not of a box around it. */
+.pdfr-tape > .pdfr-top { display: contents; }
+.pdfr-tape > .pdfr-under { position: relative; z-index: 0; flex: 1; min-height: 0; overflow: hidden; }
+.pdfr-tape:is(.is-waiting, .is-writing) > .pdfr-top { display: none; }
+
+/* The times stand in a column of their own, so that the text has one straight edge. */
+.pdfr-prose .pdfr-pass.pdfr-pass { position: relative; margin: 0 0 1.05em; padding-inline-start: 4.6em; text-indent: 0; transition: color .25s ease-out; }
+.pdfr-prose .pdfr-pass .pdfr-time { position: absolute; inset-inline-start: 0; top: 0; padding: .1em 0; font: 400 .78em/2.05 var(--font-interface); font-variant-numeric: tabular-nums; letter-spacing: 0; word-spacing: 0; color: var(--text-faint); cursor: pointer; user-select: none; }
+.pdfr-prose .pdfr-pass .pdfr-time:hover { color: var(--text-accent); }
+/* A thread beside the passage that is said, as far as the voice is. */
+.pdfr-prose .pdfr-pass.is-now::before { content: ""; position: absolute; inset-inline-start: 3.75em; top: .32em; bottom: .32em; width: 2px; border-radius: 1px; background: var(--text-accent); transform: scaleY(var(--pdfr-part, 0)); transform-origin: top; }
+.pdfr-prose .pdfr-pass.is-now .pdfr-time { color: var(--text-accent); }
+/* In a narrow pane, and on a phone, they stand above the passage and the text has the whole width. */
+.pdfr-tape.is-slim .pdfr-spine { display: none; }
+.pdfr-tape.is-slim .pdfr-prose .pdfr-pass.pdfr-pass { padding-inline-start: 0; }
+.pdfr-tape.is-slim .pdfr-prose .pdfr-pass .pdfr-time { position: static; display: block; width: fit-content; line-height: 1.7; }
+.is-mobile .pdfr-tape.is-slim .pdfr-prose .pdfr-pass .pdfr-time { padding: 12px 24px 6px 0; margin: -12px 0 -6px; }
+.pdfr-tape.is-slim .pdfr-prose .pdfr-pass.is-now::before { inset-inline-start: -12px; }
+/* While it plays and the page goes along, the rest steps back. Once you scroll you read, and all of it is there again. */
+.pdfr-tape.is-along .pdfr-prose.pdfr-prose.pdfr-prose.pdfr-prose.pdfr-prose .pdfr-pass:not(.is-now, :hover) { color: var(--text-muted); }
+.is-phone .pdfr-tape.is-along .pdfr-prose.pdfr-prose.pdfr-prose.pdfr-prose.pdfr-prose .pdfr-pass:not(.is-now) { color: color-mix(in srgb, var(--text-normal) 74%, var(--background-primary)); }
+::highlight(pdfr-said) { background-color: color-mix(in srgb, var(--text-accent) 11%, transparent); }
+.pdfr button.pdfr-voice { font-variant-numeric: tabular-nums; }
+.is-phone .pdfr-under:has(.pdfr-pen) .pdfr-voice { display: none; }
+.is-phone .pdfr .pdfr-panel { border: 0; box-shadow: none; padding-bottom: var(--view-bottom-spacing); }
+/* Obsidian's own bar floats over the bottom of the page. */
+.is-phone:is(.is-floating-nav, .auto-full-screen) .pdfr-scroll { scroll-padding-bottom: var(--view-bottom-spacing); }
+.is-phone:is(.is-floating-nav, .auto-full-screen) .pdfr-return { bottom: calc(var(--view-bottom-spacing) + 10px); }
+
+/* Correcting: the field lies where the passage stood, in its type, and the passage makes room for it. */
+.pdfr-prose.pdfr-prose.pdfr-prose.pdfr-prose.pdfr-prose .pdfr-pass.is-mending.is-mending { color: transparent; transition: none; }
+.pdfr-prose.pdfr-prose.pdfr-prose.pdfr-prose.pdfr-prose .pdfr-pass.is-mending.is-mending > .pdfr-time { color: var(--text-accent); }
+.pdfr-prose .pdfr-pass.is-bare::after { content: "Nothing is said here"; color: var(--text-faint); font-style: italic; }
+.pdfr-prose .pdfr-pass.is-mending::after { content: none; }
+.pdfr-mend { position: absolute; z-index: 4; inset-inline: 4.6em 0; min-height: 100%; display: flex; flex-direction: column; background: var(--background-primary); box-shadow: 0 0 0 4px var(--background-primary); color: var(--text-normal); }
+.pdfr-tape.is-slim .pdfr-mend { inset-inline-start: 0; min-height: 0; }
+.pdfr .pdfr-mend textarea { display: block; width: 100%; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 0; box-shadow: none; outline: none; background: none; resize: none; overflow: hidden; font: inherit; letter-spacing: inherit; word-spacing: inherit; text-align: start; color: var(--text-normal); caret-color: var(--text-accent); }
+.pdfr-mirror { position: absolute; top: 0; left: 0; visibility: hidden; white-space: pre-wrap; overflow-wrap: break-word; pointer-events: none; }
+.pdfr-mend .pdfr-names { position: absolute; z-index: 1; min-width: 160px; max-width: 100%; border: 0; border-radius: 12px; background: var(--background-primary); box-shadow: 0 0 0 1px var(--background-modifier-border), 0 8px 24px rgba(0,0,0,.14); }
+.pdfr .pdfr-mend .pdfr-names button { border: 0; background: none; box-shadow: none; font: var(--font-ui-medium)/1.3 var(--font-interface); letter-spacing: 0; word-spacing: 0; color: var(--text-normal); cursor: pointer; }
+.pdfr .pdfr-mend .pdfr-names button:is(.is-at, :hover) { background: var(--background-modifier-hover); }
+.pdfr-mend-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 8px -10px 0; font: var(--font-ui-small)/1.3 var(--font-interface); letter-spacing: 0; word-spacing: 0; }
+.pdfr-mend-gap { flex: 1; }
+.pdfr .pdfr-mend-foot button { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border: 0; border-radius: 9px; background: none; box-shadow: none; font: inherit; color: var(--text-muted); white-space: nowrap; cursor: pointer; }
+.pdfr .pdfr-mend-foot button:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
+.pdfr .pdfr-mend-foot button.pdfr-done { background: var(--background-modifier-hover); color: var(--text-normal); }
+.pdfr .pdfr-mend-foot button:disabled { opacity: .5; cursor: default; }
+.pdfr-mend-foot kbd { font: 400 .85em/1 var(--font-interface); opacity: .55; padding: 0; border: 0; background: none; box-shadow: none; color: inherit; }
+.pdfr-tape.is-slim .pdfr-mend-foot kbd { display: none; }
+.is-mobile .pdfr .pdfr-mend-foot button { height: 44px; padding: 0 14px; }
+.is-mobile .pdfr .pdfr-mend .pdfr-names button { height: 44px; }
+/* The same words elsewhere, each with a tick. */
+.pdfr-again { position: absolute; z-index: 7; left: 50%; bottom: 22px; transform: translateX(-50%); display: flex; flex-direction: column; width: min(620px, calc(100% - 32px)); max-height: min(440px, calc(100% - 44px)); box-sizing: border-box; padding: 8px; border-radius: 16px; background: var(--background-primary); box-shadow: 0 0 0 1px var(--background-modifier-border), 0 10px 32px rgba(0,0,0,.14); font: var(--font-ui-small)/1.45 var(--font-interface); color: var(--text-muted); }
+.pdfr-again-list { overflow-y: auto; min-height: 0; }
+.pdfr-again-list p { margin: 8px 10px; }
+.pdfr-draft > p { margin: 8px 10px 4px; color: var(--text-muted); }
+.pdfr-draft-text { margin: 4px 10px; font: var(--font-text-size)/1.5 var(--font-interface); color: var(--text-normal); user-select: text; -webkit-user-select: text; }
+.pdfr-again-row { display: flex; align-items: baseline; border-radius: 9px; }
+.pdfr-again-row:hover { background: var(--background-modifier-hover); }
+.pdfr .pdfr-again button.pdfr-again-time { flex: none; width: 64px; height: 32px; padding: 0 8px; border: 0; background: none; box-shadow: none; font: inherit; font-variant-numeric: tabular-nums; color: var(--text-faint); cursor: pointer; }
+.pdfr .pdfr-again button.pdfr-again-time:hover { color: var(--text-accent); }
+.pdfr-again-row label { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 10px; padding: 6px 10px 6px 0; cursor: pointer; }
+.pdfr-again-row input { flex: none; align-self: center; margin: 0; }
+.pdfr-again-row b { font-weight: 600; color: var(--text-normal); }
+.pdfr-again .pdfr-mend-foot { margin: 8px 0 0; }
+.is-mobile .pdfr .pdfr-again button.pdfr-again-time { height: 44px; }
+.is-mobile .pdfr-again-row label { padding-block: 12px; }
+.is-phone .pdfr-again { left: 0; right: 0; bottom: 0; transform: none; width: auto; max-height: 70%; border-radius: 16px 16px 0 0; padding-bottom: calc(8px + var(--view-bottom-spacing, 0px)); }
+:is(.is-phone, .pdfr-tape.is-slim) .pdfr-say { flex-wrap: wrap; padding: 10px 6px 6px 20px; border-radius: 18px; }
+.pdfr-tape.is-slim .pdfr-say > span { flex: 1 0 100%; }
+.pdfr-tape.is-slim .pdfr-say > span + button { margin-inline-start: -14px; }
+
+/* It is still being written down. */
+.pdfr-work { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; width: min(440px, calc(100% - 64px)); margin: 18vh auto 0; }
+.pdfr-work h2 { margin: 0; font: 600 22px/1.3 var(--font-interface); color: var(--text-normal); }
+.pdfr-work p { margin: 0; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.pdfr-work > div:has(audio) { width: 100%; }
+.pdfr-work div + div > audio { margin-top: 8px; }
+.pdfr-work audio { display: block; width: 100%; height: 54px; }
+.pdfr-work div:empty:not(.pdfr-work-bar > div) { display: none; }
+.pdfr-work-bar { width: 100%; height: 3px; border-radius: 2px; overflow: hidden; background: var(--background-modifier-border); }
+.pdfr-work-bar > div { height: 100%; background: var(--text-accent); transform: scaleX(0); transform-origin: left; transition: transform .3s linear; }
+.pdfr-work-bar.is-off { visibility: hidden; }
+@media (prefers-reduced-motion: reduce) { .pdfr-prose .pdfr-pass.pdfr-pass, .pdfr-work-bar > div { transition: none; } }
+
+/* The tape above its transcript (deck.ts). Ink is the colour of the text, the needle the accent; the canvases read both from here. */
+.pdfr-deck { --pdfr-deck-ink: var(--text-normal, #1d1d1f); --pdfr-deck-paper: var(--background-primary, #fff); --pdfr-deck-red: var(--text-accent, var(--interactive-accent, #e5322d)); --pdfr-deck-side: 14px; position: relative; z-index: 7; box-sizing: border-box; display: flex; flex-direction: column; flex: none; width: 100%; height: clamp(168px, 25%, 240px); min-height: 168px; padding: 10px var(--pdfr-deck-side) 0; border-bottom: 1px solid var(--background-modifier-border, rgba(0,0,0,.12)); background: var(--pdfr-deck-paper); color: var(--pdfr-deck-ink); font: var(--font-ui-small, 13px)/1.4 var(--font-interface, system-ui, sans-serif); user-select: none; -webkit-user-select: none; container: pdfr-deck / inline-size; }
+.pdfr-deck canvas { display: block; flex: none; width: 100%; color: var(--pdfr-deck-ink); caret-color: var(--pdfr-deck-red); font: 11px/1 var(--font-interface, system-ui, sans-serif); font-variant-numeric: tabular-nums; touch-action: pan-y; outline: none; }
+.pdfr-deck .pdfr-deck-tape { flex: none; height: 30px; cursor: pointer; border-radius: 4px; }
+.pdfr-deck .pdfr-deck-tape:focus-visible { box-shadow: 0 0 0 3px var(--pdfr-deck-paper), 0 0 0 4.5px var(--background-modifier-border-focus, currentColor); }
+.pdfr-deck .pdfr-deck-minute { flex: 1 1 0; width: auto; min-height: 0; margin: 8px calc(-1 * var(--pdfr-deck-side)) 0; cursor: pointer; }
+.pdfr-deck.is-dragging .pdfr-deck-minute { cursor: ew-resize; }
+/* Lies over the other lane, so that the one you point at stays free. */
+.pdfr-deck-tip { position: absolute; z-index: 2; top: 44px; left: 0; display: flex; gap: 9px; box-sizing: border-box; max-width: min(460px, calc(100% - 2 * var(--pdfr-deck-side))); padding: 4px 11px; border-radius: 8px; background: var(--pdfr-deck-paper); box-shadow: 0 0 0 1px var(--background-modifier-border, rgba(0,0,0,.12)), 0 4px 14px rgba(0,0,0,.1); white-space: nowrap; pointer-events: none; opacity: 0; }
+.pdfr-deck-tip.is-on { opacity: 1; }
+.pdfr-deck-tip.is-over { top: 8px; }
+.pdfr-deck-tip b { font-weight: 500; font-variant-numeric: tabular-nums; color: inherit; }
+.pdfr-deck-tip span { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text-muted, inherit); }
+
+/* The buttons. */
+.pdfr-deck-row { flex: none; display: flex; align-items: center; gap: 14px; height: 54px; }
+.pdfr-deck.pdfr-deck button { display: inline-flex; align-items: center; justify-content: center; flex: none; width: auto; height: 34px; min-width: 34px; margin: 0; padding: 0 10px; border: 0; border-radius: 8px; background: none; box-shadow: none; font: inherit; color: inherit; cursor: pointer; }
+.pdfr-deck.pdfr-deck button.is-on { background: var(--background-modifier-hover, rgba(0,0,0,.06)); }
+@media (hover: hover) { .pdfr-deck.pdfr-deck button:hover { background: var(--background-modifier-hover, rgba(0,0,0,.06)); } }
+.pdfr-deck.pdfr-deck button:focus-visible { box-shadow: 0 0 0 1.5px var(--background-modifier-border-focus, currentColor); }
+.pdfr-deck-move { display: flex; align-items: center; gap: 4px; margin-inline-start: -6px; }
+.pdfr-deck.pdfr-deck button.pdfr-deck-jump { position: relative; width: 38px; height: 38px; padding: 0; --icon-size: 25px; --icon-stroke: 1.25px; }
+.pdfr-deck-jump span { position: absolute; inset: 1px 0 0; display: grid; place-items: center; font-size: 8.5px; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.pdfr-deck.pdfr-deck button.pdfr-deck-play { width: 42px; height: 42px; padding: 0; border-radius: 50%; corner-shape: round; background: var(--pdfr-deck-ink); color: var(--pdfr-deck-paper); --icon-size: 19px; transition: transform .12s var(--pdfr-ease, ease-out); }
+@media (hover: hover) { .pdfr-deck.pdfr-deck button.pdfr-deck-play:hover { background: var(--pdfr-deck-ink); transform: scale(1.05); } }
+.pdfr-deck.pdfr-deck button.pdfr-deck-play:active { transform: scale(.96); }
+.pdfr-deck.pdfr-deck button.pdfr-deck-play:focus-visible { box-shadow: 0 0 0 2px var(--pdfr-deck-paper), 0 0 0 3.5px var(--pdfr-deck-ink); }
+.pdfr-deck-play svg { fill: currentColor; stroke-width: 1.5px; }
+.pdfr-deck-play:not(.is-playing) svg { margin-inline-start: 2px; }
+.pdfr-deck-time { flex: none; display: flex; align-items: baseline; gap: 7px; font-variant-numeric: tabular-nums; }
+.pdfr-deck-time b { font-size: 1.2em; font-weight: 500; color: inherit; }
+.pdfr-deck-time span { color: var(--text-muted, inherit); }
+.pdfr-deck-title { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted, inherit); }
+.pdfr-deck-tools { flex: none; display: flex; align-items: center; gap: 2px; margin-inline: auto -8px; }
+.pdfr-deck.pdfr-deck button.pdfr-deck-speed { min-width: 46px; font-variant-numeric: tabular-nums; }
+/* The same stroke as in the pen. */
+.pdfr-deck-mark { gap: 8px; }
+.pdfr-deck-mark i { flex: none; width: 3.5px; height: 16px; border-radius: 2px; background: var(--pdfr-deck-red); transition: height .16s var(--pdfr-ease, ease-out); }
+@media (hover: hover) { .pdfr-deck-mark:hover i { height: 21px; } }
+.pdfr-deck-tune { gap: 7px; --icon-size: 15px; }
+.pdfr-deck-icon { display: inline-flex; }
+@container pdfr-deck (max-width: 560px) { .pdfr-deck-title { display: none; } }
+@container pdfr-deck (max-width: 440px) {
+  .pdfr-deck-row { gap: 8px; font-size: min(1em, 14px); }
+  .pdfr-deck-time { flex-direction: column; align-items: flex-start; gap: 0; line-height: 1.25; }
+  .pdfr-deck-time b { font-size: 1.1em; }
+  .pdfr-deck-time span { font-size: .88em; }
+  .pdfr-deck-tune > span:last-child { display: none; }
+}
+@container pdfr-deck (max-width: 325px) { .pdfr-deck-time span { display: none; } }
+@container pdfr-deck (max-width: 300px) { .pdfr-deck-mark span { display: none; } }
+
+/* The cards: of one family with the pen and the reading options. */
+.pdfr-deck-speeds, .pdfr-sound { position: absolute; z-index: 3; top: calc(100% + 6px); right: 12px; box-sizing: border-box; padding: 8px; border-radius: 16px; background: var(--pdfr-deck-paper); box-shadow: 0 0 0 1px var(--background-modifier-border, rgba(0,0,0,.12)), 0 10px 32px rgba(0,0,0,.14); animation: pdfr-sound .16s var(--pdfr-ease, ease-out); }
+@keyframes pdfr-sound { from { opacity: 0; transform: translateY(-4px); } }
+.pdfr-deck-speeds { display: flex; gap: 2px; max-width: calc(100% - 24px); --icon-size: 14px; }
+.pdfr-deck.pdfr-deck .pdfr-deck-speeds button { padding: 0 9px; font-variant-numeric: tabular-nums; }
+.pdfr-sound { width: min(372px, calc(100% - 24px)); max-height: calc(var(--pdfr-below) - 14px); overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; outline: none; }
+.pdfr-sound::-webkit-scrollbar { display: none; }
+.pdfr-sound-presets { display: flex; justify-content: space-between; gap: 2px; padding-bottom: 6px; border-bottom: 1px solid var(--background-modifier-border, rgba(0,0,0,.12)); }
+.pdfr-deck.pdfr-deck .pdfr-sound-presets button { flex: 1 0 auto; height: 34px; padding: 0 8px; color: var(--text-muted, inherit); }
+.pdfr-deck.pdfr-deck .pdfr-sound-presets button.is-on { color: inherit; }
+.pdfr-sound-row { display: grid; grid-template-columns: 5.9em 1fr 6.8em; align-items: center; height: 35px; padding: 0 10px; }
+.pdfr-sound-row output { text-align: end; font-variant-numeric: tabular-nums; color: var(--text-muted, inherit); white-space: nowrap; }
+.pdfr-sound-track { --thumb: 16px; --from: min(var(--zero), var(--at)); --span: calc(max(var(--zero), var(--at)) - var(--from)); position: relative; height: 100%; }
+.pdfr-sound-track::before, .pdfr-sound-track::after { content: ''; position: absolute; top: 50%; translate: 0 -50%; height: 2px; border-radius: 1px; background: var(--pdfr-deck-ink); pointer-events: none; }
+.pdfr-sound-track::before { left: calc(var(--thumb) / 2); right: calc(var(--thumb) / 2); opacity: .16; }
+.pdfr-sound-track::after { left: calc(var(--thumb) / 2 + var(--from) * (100% - var(--thumb))); width: calc(var(--span) * (100% - var(--thumb))); }
+.pdfr-deck .pdfr-sound-track input[type='range'] { -webkit-appearance: none; appearance: none; position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; outline: none; cursor: pointer; touch-action: pan-y; }
+.pdfr-deck .pdfr-sound-track input[type='range']::-webkit-slider-runnable-track { height: var(--thumb); border: 0; background: none; box-shadow: none; }
+.pdfr-deck .pdfr-sound-track input[type='range']::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; box-sizing: border-box; width: var(--thumb); height: var(--thumb); margin: 0; border: 1.5px solid var(--pdfr-deck-ink); border-radius: 50%; corner-shape: round; background: var(--pdfr-deck-paper); box-shadow: none; transform: none; transition: box-shadow .12s; }
+@media (hover: hover) { .pdfr-deck .pdfr-sound-track input[type='range']:hover::-webkit-slider-thumb { box-shadow: 0 0 0 4px var(--background-modifier-hover, rgba(0,0,0,.06)); } }
+.pdfr-deck .pdfr-sound-track input[type='range']:active::-webkit-slider-thumb { background: var(--pdfr-deck-ink); }
+.pdfr-deck .pdfr-sound-track input[type='range']:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 2px var(--pdfr-deck-paper), 0 0 0 3.5px var(--background-modifier-border-focus, currentColor); }
+/* Noise is the slider for which the card is opened: drawn as what it does, a line of ink whose pale edge grows thin. */
+.pdfr-sound-row.is-noise { height: 58px; }
+.pdfr-sound-row.is-noise > span { font-weight: 500; }
+.pdfr-sound-row.is-noise output { color: inherit; }
+.is-noise .pdfr-sound-track { --thumb: 22px; }
+.is-noise .pdfr-sound-track::before { left: 2px; height: 24px; border-radius: 0; opacity: .17; clip-path: polygon(0 0, 100% 50%, 0 100%); }
+.is-noise .pdfr-sound-track::after { left: 2px; width: calc(100% - 2px - var(--thumb) / 2); height: 2.5px; }
+.pdfr-sound-pick { grid-column: 2 / -1; display: flex; justify-content: flex-end; gap: 2px; margin-inline-end: -8px; }
+.pdfr-deck.pdfr-deck .pdfr-sound-pick button { height: 30px; padding: 0 9px; color: var(--text-muted, inherit); }
+.pdfr-deck.pdfr-deck .pdfr-sound-pick button.is-on { color: inherit; }
+/* What the controls do to low and high pitches: under the line is taken away, above it lifted. */
+.pdfr-sound-view:not(:empty) { position: relative; margin: 2px 10px 6px; }
+.pdfr-curve { display: block; width: 100%; height: 116px; color: var(--pdfr-deck-ink); caret-color: var(--pdfr-deck-red); font: 11px/1 var(--font-interface, system-ui, sans-serif); }
+.pdfr-deck.pdfr-deck button.pdfr-sound-eye { height: 30px; margin-inline-start: -10px; color: var(--text-muted, inherit); }
+.pdfr-deck.pdfr-deck button.pdfr-sound-fold { display: flex; justify-content: space-between; width: 100%; height: 38px; border-radius: 8px; --icon-size: 15px; }
+.pdfr-sound-fold .pdfr-chevron { display: inline-flex; transition: transform .16s var(--pdfr-ease, ease-out); }
+.pdfr-sound-fold[aria-expanded='true'] .pdfr-chevron { transform: rotate(180deg); }
+.pdfr-sound-more { padding-top: 4px; }
+/* Stays in sight where the pane is too low for the whole card. */
+.pdfr-sound-foot { position: sticky; z-index: 2; bottom: -8px; display: flex; gap: 2px; margin: 4px 0 -8px; padding: 6px 0 8px; background: var(--pdfr-deck-paper); border-top: 1px solid var(--background-modifier-border, rgba(0,0,0,.12)); }
+.pdfr-deck.pdfr-deck .pdfr-sound-foot button { height: 38px; }
+.pdfr-deck.pdfr-deck button.pdfr-sound-original { margin-inline-end: auto; touch-action: none; -webkit-touch-callout: none; }
+.pdfr-deck.pdfr-deck button.pdfr-sound-original.is-on { background: var(--pdfr-deck-ink); color: var(--pdfr-deck-paper); }
+.pdfr-deck.pdfr-deck button.pdfr-sound-reset { color: var(--text-muted, inherit); }
+.pdfr-deck.pdfr-deck button.pdfr-sound-reset.is-idle { visibility: hidden; }
+
+/* A phone and a tablet: a finger needs 44 pixels. The tape stays as thin as it was, and what is around it belongs to it. */
+.is-mobile .pdfr-deck { height: clamp(190px, 26%, 260px); min-height: 190px; -webkit-touch-callout: none; }
+.is-mobile .pdfr-deck .pdfr-deck-tape { box-sizing: content-box; height: 30px; padding: 10px 0 4px; margin-top: -10px; }
+.is-mobile .pdfr-deck .pdfr-deck-minute { margin-top: 4px; }
+.is-mobile .pdfr-deck.pdfr-deck button { min-width: 44px; height: 44px; touch-action: manipulation; }
+.is-mobile .pdfr-deck.pdfr-deck button:is(.pdfr-deck-jump, .pdfr-deck-play) { width: 44px; height: 44px; }
+.is-mobile .pdfr-deck-move { gap: 2px; }
+.is-mobile .pdfr-deck.pdfr-deck .pdfr-deck-tools button { padding: 0 8px; }
+.is-mobile .pdfr-deck.pdfr-deck .pdfr-deck-speeds button { min-width: 44px; padding: 0 2px; font-size: min(1em, 14px); }
+.is-mobile .pdfr-sound-row { height: 44px; }
+.is-mobile .pdfr-sound-track { --thumb: 24px; }
+.is-mobile .is-noise .pdfr-sound-track { --thumb: 28px; }
+@container pdfr-deck (max-width: 440px) {
+  .is-mobile .pdfr-deck-move { gap: 0; }
+  .is-mobile .pdfr-deck-row { gap: 4px; }
+  .is-mobile .pdfr-deck-tools { gap: 0; }
+  .is-mobile .pdfr-deck-mark { gap: 6px; }
+  .is-mobile .pdfr-deck.pdfr-deck .pdfr-deck-tools button { padding: 0 5px; }
+}
+/* *Sound* in a narrow pane: a sheet over everything below the tape. */
+.pdfr-sound.is-sheet { --pad: max(8px, calc(env(safe-area-inset-bottom, 0px) - var(--pdfr-beyond, 0px))); top: auto; bottom: calc(-1 * var(--pdfr-below)); left: 0; right: 0; width: auto; max-height: calc(var(--pdfr-below) - 6px); padding: 8px 12px var(--pad); border-radius: 16px 16px 0 0; box-shadow: 0 0 0 1px var(--background-modifier-border, rgba(0,0,0,.12)), 0 -8px 32px rgba(0,0,0,.14); animation: pdfr-sheet .24s var(--pdfr-ease, ease-out); }
+/* Obsidian's own bar floats over the bottom of the screen; --view-bottom-spacing is the room it takes. */
+.is-phone:is(.is-floating-nav, .auto-full-screen) .pdfr-sound.is-sheet { --pad: calc(var(--view-bottom-spacing, 0px) + 8px); }
+.pdfr-sound.is-sheet .pdfr-sound-foot { bottom: calc(-1 * var(--pad)); margin-bottom: calc(-1 * var(--pad)); padding-bottom: var(--pad); }
+.pdfr-sound.is-sheet .pdfr-sound-row:not(.is-noise) { height: 44px; }
+.pdfr-deck.pdfr-deck .pdfr-sound.is-sheet .pdfr-sound-presets button { flex: 1 1 auto; min-width: 0; height: 44px; padding: 0 4px; font-size: min(1em, 14px); }
+@keyframes pdfr-sheet { from { opacity: 0; transform: translateY(32px); } }
+.pdfr-sound-away { position: absolute; z-index: 2; top: 100%; left: 0; right: 0; height: var(--pdfr-below); background: color-mix(in srgb, var(--pdfr-deck-ink) 10%, transparent); animation: pdfr-away .24s ease-out; }
+@keyframes pdfr-away { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .pdfr-deck, .pdfr-deck * { animation: none; transition: none; } .pdfr-deck.pdfr-deck button.pdfr-deck-play { transform: none; } }
+
+/* What you have to get yourself before recordings can be written down, in the settings. */
+.pdfr-steps { margin: 6px 0 0; padding-inline-start: 1.4em; line-height: 1.5; }
+.pdfr-steps li { margin: 6px 0; }
+.pdfr-steps b { font-weight: 600; color: var(--text-normal); }
+.pdfr-steps li.is-done { opacity: .65; }
+.pdfr-steps code, .pdfr-terminal code { user-select: text; }
+.pdfr-terminal { margin: 6px 0; overflow-wrap: anywhere; }
+/* Whisper, yes or no, in the window Add a recording. */
+.pdfr-field.pdfr-whisper { grid-template-columns: 96px auto 1fr; cursor: pointer; }
+.pdfr-window .pdfr-field.pdfr-whisper input { width: var(--checkbox-size, 16px); min-height: 0; height: var(--checkbox-size, 16px); margin: 0 10px 0 4px; padding: 0; border: 1px solid var(--checkbox-border-color, var(--text-faint)); border-radius: var(--checkbox-radius, 4px); }
+.pdfr-window .pdfr-field.pdfr-whisper input:checked { border-color: var(--checkbox-color, var(--interactive-accent)); background-color: var(--checkbox-color, var(--interactive-accent)); }
+.pdfr-field.pdfr-whisper small { color: var(--text-muted); font-size: inherit; }
+.is-phone .pdfr-field.pdfr-whisper { grid-template-columns: 84px auto 1fr; }
+/* A name that your notes write otherwise, and what you can do about it. */
+.pdfr-same { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; margin: 0; padding: 0 0 10px 100px; line-height: 1.4; color: var(--text-muted); }
+.pdfr-same button { height: auto; min-height: 24px; padding: 0; border: 0; background: none; box-shadow: none; font: inherit; color: var(--text-accent); cursor: pointer; }
+.pdfr-same button:hover { text-decoration: underline; }
+.notice .pdfr-same { padding: 2px 0; color: inherit; }
+.is-phone .pdfr-same { padding-left: 88px; } .is-phone .pdfr-same button { min-height: 36px; } .is-phone .notice .pdfr-same { padding-left: 0; }

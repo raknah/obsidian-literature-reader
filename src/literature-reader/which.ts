@@ -14,6 +14,8 @@ export interface WhichOptions {
   first?: { name: string; small: string; take: () => void };
   /** Without its own heading, in a window that has one. */
   head?: boolean;
+  /** What the field takes, if it is more than a work. */
+  asks?: string;
   onWork(w: Work): void; onNote(path: string): void;
   /** Left out when there is a note already. */
   onHand?(): void; onLater?(): void;
@@ -40,7 +42,7 @@ export function openWhich(el: HTMLElement, o: WhichOptions): () => void {
   el.empty(); el.addClass('pdfr-which');
   const box = el.createDiv({ cls: 'pdfr-which-in' });
   if (o.head !== false) { box.createEl('h2', { text: 'Which work is this?' }); box.createEl('p', { text: 'Your choice fills in its note.' }); }
-  const f = box.createEl('input', { type: 'text', value: o.words, attr: { placeholder: 'Title, author, DOI or ISBN', 'aria-label': 'Title, author, DOI or ISBN', spellcheck: 'false', autocomplete: 'off', enterkeyhint: 'search' } });
+  const f = box.createEl('input', { type: 'text', value: o.words, attr: { placeholder: o.asks ?? 'Title, author, DOI or ISBN', 'aria-label': o.asks ?? 'Title, author, DOI or ISBN', spellcheck: 'false', autocomplete: 'off', enterkeyhint: 'search' } });
   const list = box.createDiv({ cls: 'pdfr-found' });
   let turn = 0, timer = 0, at = 0, open = true, rows: { b: HTMLElement; take(): void }[] = [], asked: Promise<void> | null = null;
 

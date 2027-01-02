@@ -3,7 +3,7 @@ import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { DEFAULT_KINDS } from '../src/core/note-make.ts';
 import { adapter, notices } from './adapter.ts';
-import { reset, rest } from './literature-reader.ts';
+import { quiet, reset, rest } from './literature-reader.ts';
 import { HIS_KINDS, HIS_SETTINGS, vault } from './pdf-vault.ts';
 
 const Reader = adapter<any>('src/literature-reader/main.ts').default, { ReaderSettings, DEFAULTS } = adapter<any>('src/literature-reader/settings.ts'), { SittingWindow } = adapter<any>('src/literature-reader/sitting.ts');
@@ -77,7 +77,7 @@ test('a kind that is not there is not chosen for a name', () => {
 });
 test('settings: the places show the neutral defaults; only the kinds the reader needs cannot be removed', () => {
   const s = fresh(); s.p.scans.tesseract = async () => null;
-  const tab = new ReaderSettings(s.app, s.p); tab.update();
+  const tab = new ReaderSettings(s.app, quiet(s.p)); tab.update();
   const all = tab.containerEl.all(), says = (e: any) => e.attrs['aria-label'];
   assert.ok(all.some((e: any) => e.placeholder === 'References/PDFs' && e.value === 'References/PDFs'));
   assert.ok(!all.some((e: any) => says(e)?.startsWith('Remove Tag') || says(e)?.startsWith('Remove Book')));
@@ -89,7 +89,7 @@ test('settings: what Tesseract answers is shown once, and Obsidian goes on', asy
   const s = fresh(), broken: unknown[] = [], hear = (e: unknown) => { broken.push(e); };
   s.p.scans.tesseract = async () => ({ languages: ['eng', 'san'] });
   process.on('unhandledRejection', hear);
-  const tab = new ReaderSettings(s.app, s.p); tab.update();
+  const tab = new ReaderSettings(s.app, quiet(s.p)); tab.update();
   await new Promise((r) => setTimeout(r, 20)); process.off('unhandledRejection', hear);
   assert.ok(tab.containerEl.all().some((e: any) => /It has eng, san/.test(e.text)));
   assert.deepEqual(broken.map(String), []);
@@ -97,28 +97,28 @@ test('settings: what Tesseract answers is shown once, and Obsidian goes on', asy
 test('the golden glow: nothing at 0; dragging shows it in every window at once, letting go keeps it', async () => {
   const sheet = (): any => ({ textContent: '', replaceSync(t: string) { this.textContent = t; } }), s = fresh(), one = sheet(), two = sheet(), saved: any[] = []; s.p.styles.set({}, one); s.p.styles.set({ popout: true }, two); s.p.scans.tesseract = async () => null; s.p.file = { save: async (d: any) => { saved.push(J(d.settings)); } }; delete s.p.paint;
   assert.equal(s.p.prefs().glow, 0); s.p.paint(); assert.doesNotMatch(one.textContent, /glow/);
-  const tab = new ReaderSettings(s.app, s.p); tab.update(); const slider = tab.containerEl.all().find((e: any) => e.dataset.setting === 'Golden glow').querySelector('input');
+  const tab = new ReaderSettings(s.app, quiet(s.p)); tab.update(); const slider = tab.containerEl.all().find((e: any) => e.dataset.setting === 'Golden glow').querySelector('input');
   for (const v of [10, 55]) { slider.value = v; slider.fire('input'); }
   for (const w of [one, two]) assert.match(w.textContent, /:is\(\.theme-dark \.pdfr:not\(\.pdfr-light, \.pdfr-original\), \.pdfr-night:not\(\.pdfr-original\)\) \.pdfr-glow \{ display: block; opacity: 0\.55; \}/);
   assert.deepEqual(saved, []); slider.fire('change'); await rest(3); assert.deepEqual(saved.map((x: any) => x.glow), [55]);
   await s.p.set({ glow: 0 }); assert.doesNotMatch(one.textContent, /glow/);
 });
 test('settings: when a selected word is looked up; without Custom SRS, that it is needed', () => {
-  const says = (s: any): boolean => { const tab = new ReaderSettings(s.app, s.p); s.p.scans.tesseract = async () => null; tab.update(); const row = tab.containerEl.all().find((e: any) => e.dataset.setting === 'Meanings of words'); return /Custom SRS looks words up and keeps them/.test(row.all().map((e: any) => e.text).join(' ')); };
+  const says = (s: any): boolean => { const tab = new ReaderSettings(s.app, quiet(s.p)); s.p.scans.tesseract = async () => null; tab.update(); const row = tab.containerEl.all().find((e: any) => e.dataset.setting === 'Meanings of words'); return /Custom SRS looks words up and keeps them/.test(row.all().map((e: any) => e.text).join(' ')); };
   const s = fresh(); assert.equal(says(s), true); const f = async (): Promise<null> => null; s.app.plugins.plugins['canvas-srs'] = { words: { look: f, have: () => null, keep: f, reading: f } }; assert.equal(says(s), false);
 });
 test('who had the glow as a switch keeps what you saw', () => { const s = fresh(); s.p.data.settings = { glow: true }; assert.equal(s.p.prefs().glow, 40); s.p.data.settings = { glow: false }; assert.equal(s.p.prefs().glow, 0); });
 
 test('one look for the bottom of notes: on at first, in every window, and the switch takes it away at once', async () => {
   const s = fresh(), on: boolean[] = []; s.p.styles.set({ body: { toggleClass: (c: string, v: boolean) => { assert.equal(c, 'pdfr-bottom'); on.push(v); } } }, { textContent: '' }); s.p.file = { save: async () => {} }; delete s.p.prefs; delete s.p.set; s.p.scans.tesseract = async () => null;
-  s.p.bottom(); const tab = new ReaderSettings(s.app, s.p); tab.update(); await tab.containerEl.all().find((e: any) => e.dataset.setting === 'One look for the bottom of a note').querySelector('.toggle').set(false); await new Promise((r) => setTimeout(r, 5)); assert.deepEqual(on, [true, false]);
+  s.p.bottom(); const tab = new ReaderSettings(s.app, quiet(s.p)); tab.update(); await tab.containerEl.all().find((e: any) => e.dataset.setting === 'One look for the bottom of a note').querySelector('.toggle').set(false); await new Promise((r) => setTimeout(r, 5)); assert.deepEqual(on, [true, false]);
 });
 test('page and tags above a highlight: on for new and older data, in every window; the switch takes it away at once, and it goes with the plugin', async () => {
   const s = fresh(), page = () => { const on = new Set<string>(); return { on, body: { toggleClass: (c: string, v: boolean) => { if (v) on.add(c); else on.delete(c); }, removeClass: (c: string) => on.delete(c) } }; }, one = page(), two = page(); s.p.file = { save: async () => {} }; for (const f of ['prefs', 'set', 'paint', 'dress']) delete s.p[f]; s.p.scans.tesseract = async () => null;
   const has = (): boolean[] => [one, two].map((d) => d.on.has('pdfr-page-top'));
   assert.equal(J(DEFAULTS).pageOnTop, true); assert.equal(s.p.prefs().pageOnTop, true, 'saved before there was a choice');
   for (const d of [one, two]) { s.p.styles.set(d, null); } s.p.above(); assert.deepEqual(has(), [true, true]);
-  const tab = new ReaderSettings(s.app, s.p); tab.update(); const toggle = tab.containerEl.all().find((e: any) => e.dataset.setting === 'Page and tags above a highlight').querySelector('.toggle');
+  const tab = new ReaderSettings(s.app, quiet(s.p)); tab.update(); const toggle = tab.containerEl.all().find((e: any) => e.dataset.setting === 'Page and tags above a highlight').querySelector('.toggle');
   await toggle.set(false); await rest(5); assert.deepEqual(has(), [false, false]); assert.equal(s.p.data.settings.pageOnTop, false);
   await s.p.set({ pageOnTop: true }); assert.deepEqual(has(), [true, true]); s.p.undress(); assert.deepEqual(has(), [false, false]);
 });

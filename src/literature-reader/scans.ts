@@ -4,8 +4,9 @@
  */
 import { Platform, type App, type TFile } from 'obsidian';
 import { fromHocr, readScan, scanPath, type ScanFile, type ScanLine } from '../core/pdf-scan.ts';
-import { isEpub } from '../core/pdf-link.ts';
-import { files, programs } from '../shared/node.ts';
+import { isEpub, isTape } from '../core/pdf-link.ts';
+import { programs } from '../shared/node.ts';
+import { installed, surroundings } from '../shared/programs.ts';
 import { Doc } from './engine.ts';
 
 /** Pages read at the same time (DEFAULT), and how many are read between two savings. */
@@ -16,7 +17,7 @@ const PATIENCE = 60_000;
 export interface Tesseract { version: string; languages: string[]; read(png: ArrayBuffer, languages: string): Promise<string> }
 
 const run = (file: string, args: string[], input?: ArrayBuffer): Promise<string> => new Promise((done, fail) => {
-  const p = programs().spawn(file, args, { stdio: ['pipe', 'pipe', 'ignore'], timeout: PATIENCE, env: { PATH: '/usr/bin:/bin', OMP_THREAD_LIMIT: '1' } }), out: Uint8Array[] = [];
+  const p = programs().spawn(file, args, { stdio: ['pipe', 'pipe', 'ignore'], timeout: PATIENCE, windowsHide: true, env: surroundings({ PATH: '/usr/bin:/bin' }, { OMP_THREAD_LIMIT: '1' }) }), out: Uint8Array[] = [];
   p.stdout.on('data', (d: Uint8Array) => out.push(d));
   p.on('error', fail);
   p.on('close', (code: number | null) => (code === 0 ? done(new TextDecoder().decode(joined(out))) : fail(new Error(`Tesseract ended with ${code ?? 'no answer in time'}`))));
@@ -30,12 +31,11 @@ function joined(parts: Uint8Array[]): Uint8Array {
   return all;
 }
 
-/** The one installed on this Mac, or null. */
+/** The one installed on this computer, or null. */
 export async function tesseract(): Promise<Tesseract | null> {
   if (Platform.isMobile) return null;
-  for (const file of ['/opt/homebrew/bin/tesseract', '/usr/local/bin/tesseract', '/opt/local/bin/tesseract', '/usr/bin/tesseract']) {
+  for (const file of installed('tesseract')) {
     try {
-      if (!files().existsSync(file)) continue;
       const [version, list] = await Promise.all([run(file, ['--version']), run(file, ['--list-langs'])]);
       return {
         version: /tesseract\s+v?([\d.]+)/i.exec(version)?.[1] ?? '', languages: list.split('\n').slice(1).map((l) => l.trim()).filter((l) => l && !/^(?:osd|snum|equ)$/.test(l)),
@@ -74,13 +74,13 @@ export class Scans {
   /** What was read of this PDF; `key` is its fingerprint. */
   async load(pdf: TFile, key: string): Promise<ScanFile | null> {
     // An EPUB is never a scan, and its own path would stand here for the file beside it.
-    if (isEpub(pdf.path)) return null;
+    if (isEpub(pdf.path) || isTape(pdf.path)) return null;
     const path = scanPath(pdf.path), a = this.app.vault.adapter;
     try { return await a.exists(path) ? readScan(await a.read(path), key) : null; } catch (e) { console.error('Literature Reader', e); return null; }
   }
   /** The file goes where its PDF goes. */
   async moved(pdf: TFile, old: string): Promise<void> {
-    if (isEpub(pdf.path)) return;
+    if (isEpub(pdf.path) || isTape(pdf.path)) return;
     const a = this.app.vault.adapter, from = scanPath(old), to = scanPath(pdf.path), g = this.going.get(old);
     if (g) { this.going.delete(old); this.going.set(pdf.path, g); }
     if (from !== to && await a.exists(from) && !await a.exists(to)) await a.rename(from, to);
