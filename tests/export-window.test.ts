@@ -62,10 +62,10 @@ test('closed while it is still being set', async () => { const s = await open();
 
 const NOEL = '---\nid: noel2025common\ntitle: "A common anomaly"\nauthor: Noel, J.\nyear: 2025\npdf: "[[noel2025common.pdf]]"\ntype: article-journal\n---\n';
 test('from the vault: links to literature notes and their PDFs are citations, pictures by where they lie, and what is missing', () => {
-  const app: any = vault({ '01 library/literature/@noel2025common.md': NOEL, '01 library/literature/@stub2020.md': '---\ntitle:\n---\n', 'files/papers/noel2025common/noel2025common.pdf': '', 'files/a b.png': '', '03 ideas/Self.md': 'x', 'essay.md': '' });
+  const app: any = vault({ 'archive/literature/@noel2025common.md': NOEL, 'archive/literature/@stub2020.md': '---\ntitle:\n---\n', 'files/papers/noel2025common/noel2025common.pdf': '', 'files/a b.png': '', 'drafts/Self.md': 'x', 'essay.md': '' });
   app.vault.adapter.getFullPath = (p: string) => `/vault/${p}`;
-  const files = (p: string): any => app.vault.getFileByPath(p), holds = (p: string): boolean => p.startsWith('01 library/literature/');
-  const from: any = { app, holds, noteOf: (f: any) => (f.path.endsWith('noel2025common.pdf') ? files('01 library/literature/@noel2025common.md') : null), entries: () => [{ id: 'noel2025common', title: 'A common anomaly', author: [{ family: 'Noel', given: 'J.' }], issued: { 'date-parts': [[2025]] }, obsidianPath: '01 library/literature/@noel2025common.md' }] };
+  const files = (p: string): any => app.vault.getFileByPath(p), holds = (p: string): boolean => p.startsWith('archive/literature/');
+  const from: any = { app, holds, noteOf: (f: any) => (f.path.endsWith('noel2025common.pdf') ? files('archive/literature/@noel2025common.md') : null), entries: () => [{ id: 'noel2025common', title: 'A common anomaly', author: [{ family: 'Noel', given: 'J.' }], issued: { 'date-parts': [[2025]] }, obsidianPath: 'archive/literature/@noel2025common.md' }] };
   const g = gather(from, files('essay.md'), 'A [[@noel2025common]] [[noel2025common.pdf#page=1|p 3]] [[@stub2020]] [[@gone1999x]] [[Self]] ![[a b.png]] ![[Self]]');
   assert.equal(g.article.text.split('\n')[0], 'A [@noel2025common; @noel2025common, p. 3; @stub2020; @gone1999x] Self ![](</vault/files/a b.png>) '.trimEnd()); assert.deepEqual(own(g.article.left), ['Self']);
   assert.deepEqual(own(g.problems.map((p: any) => [p.key, p.why])), [['stub2020', 'Its note has no title.'], ['gone1999x', 'It has no note.']]); assert.ok(!('obsidianPath' in g.refs[0])); assert.match(g.sample, /^A \[@noel2025common[^]*#### References\n\n::: \{#refs\}/); assert.equal(gather(from, files('essay.md'), 'Plain.').sample, 'Plain.');

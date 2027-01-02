@@ -20,7 +20,7 @@ export function openRow(o: { at: Pick<DOMRect, 'left' | 'top' | 'bottom'>; into:
     if (['Shift', 'Meta', 'Control', 'Alt', 'CapsLock'].includes(e.key)) return;
     const k = /^[1-9]$/.test(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey ? o.kinds[Number(e.key) - 1] : undefined;
     if (k || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); }
-    // Any other key is your: you goe on writing.
+    // Any other key is yours: you go on writing.
     if (k) take(k); else close();
   };
 

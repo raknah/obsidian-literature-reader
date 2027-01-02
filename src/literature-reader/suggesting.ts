@@ -1,4 +1,4 @@
-/** The words the field of a transcript suggests: of this recording, of your notes, and of the languages you have chosen. Nothing is read before you first corrects something. */
+/** The words the field of a transcript suggests: of this recording, of your notes, and of the languages you have chosen. Nothing is read before you first correct something. */
 import { TFolder, type App, type TFile } from 'obsidian';
 import { listed, namesOf, NOTES, SAID, signed, Suggester, wordsOf } from '../core/suggest.ts';
 import { dictionaryText, dictionaryWords, IAST, type Tongue } from '../core/tongues.ts';
@@ -8,7 +8,7 @@ import type { Tongues } from './tongues.ts';
 const SLICE = 4000;
 const turn = (): Promise<void> => new Promise((done) => { window.setTimeout(done, 0); });
 
-/** `on`: the languages; `own`: a folder with lists of your. `gone`: the recording was closed. */
+/** `on`: the languages; `own`: a folder with lists of yours. `gone`: the recording was closed. */
 export async function suggesting(into: Suggester, app: App, tongues: Tongues, o: { said: string[]; on(): Promise<Tongue[]>; own: string; gone(): boolean }): Promise<void> {
   const some = async (words: string[], sanskrit = false): Promise<void> => { for (let i = 0; i < words.length && !o.gone(); i += SLICE) { into.some(words, i, i + SLICE, sanskrit); await turn(); } };
   into.add(wordsOf(o.said), SAID); await turn();

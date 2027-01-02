@@ -9,9 +9,9 @@ const Reader = adapter<any>('src/literature-reader/main.ts').default;
 beforeEach(async () => { await reset(); notices.length = 0; });
 
 const LIT = '---\nauthor(s): "[[Somadeva Vasudeva]]"\nyear: 2004\npdf: "[[paper.pdf]]"\n---\n\n# [[paper.pdf|PDF]]\n\n## Introduction\n\n---\n\n# Highlights\n';
-const CONCEPT = "---\ntitle:\nauthor(s):\nyear:\nsource:\ntype:\n  - \"[[concepts]]\"\ncreated: <% tp.date.now('YYYY-MM-DD') %>\n---\n\n\n\n---\n\n# Flashcards\n", NAME = '01 library/title-analysis.md';
+const CONCEPT = "---\ntitle:\nauthor(s):\nyear:\nsource:\ntype:\n  - \"[[concepts]]\"\ncreated: <% tp.date.now('YYYY-MM-DD') %>\n---\n\n\n\n---\n\n# Flashcards\n", NAME = 'archive/title-analysis.md';
 async function start(files: Record<string, string> = {}, state: any = {}) {
-  const app = vault({ 'files/paper.pdf': '', 'lit/@paper.md': LIT, 'useful/templates/note-concept.md': CONCEPT, ...files }), p = new Reader(app); p.prefs = () => ({ colors: COLORS, dropRefs: true, noteSide: 'right', opens: 'reader', kinds: DEFAULT_KINDS, folder: 'lit', books: 'books' }); p.saveData = async (d: any) => { p.kept = JSON.stringify(d); }; p.wire();
+  const app = vault({ 'files/paper.pdf': '', 'lit/@paper.md': LIT, 'forms/new-concept.md': CONCEPT, ...files }), p = new Reader(app); p.prefs = () => ({ colors: COLORS, dropRefs: true, noteSide: 'right', opens: 'reader', kinds: DEFAULT_KINDS, folder: 'lit', books: 'books' }); p.saveData = async (d: any) => { p.kept = JSON.stringify(d); }; p.wire();
   let w: any = null; const asked: Promise<any>[] = [], open = p.newConcept.bind(p); p.newConcept = (...a: any[]) => { const r = open(...a).then((x: any) => { w = x; }); asked.push(r); return r; };
   const r = await reading({ 1: 'We attempt to bridge the gap' }, { data: p.data, prefs: p.prefs, capture: p.capture.bind(p), names: p.names.bind(p), writing: p.writing.bind(p), concept: (v: any) => p.newConcept(v, null) }, 'files/paper.pdf');
   r.v.file = app.file('files/paper.pdf'); r.v.type = 'literature-reader'; r.v.leaf.view = r.v; r.v.leaf.getViewState = () => ({ type: 'literature-reader', state: { file: r.v.file.path } }); r.v.leaf.getRoot = () => app.workspace.rootSplit; r.v.leaf.parent = { setDimension() {}, parent: { children: [1, 2] } }; app.leaves.push(r.v.leaf); Object.assign(r.v.state, state);
@@ -38,7 +38,7 @@ test('a title that has a note: it opens and joins the index, and you are told be
 });
 test('the file name follows the title until you change it yourself', async () => {
   const s = await start(); await s.ask(); s.f('Title').type('Mālinī’s Name'); assert.equal(s.f('File').value, 'mālinīs-name'); s.f('File').type('my name'); s.f('Title').type('Something else'); assert.equal(s.f('File').value, 'my name');
-  s.f('File').type(''); s.f('Title').type('A third'); assert.equal(s.f('File').value, 'a-third'); s.f('File').type('my: name'); await s.done(); assert.match(s.app.text('01 library/my name.md'), /^title: A third$/m); assert.match(s.own.editor.text, /\[\[my name\|A third\]\]/);
+  s.f('File').type(''); s.f('Title').type('A third'); assert.equal(s.f('File').value, 'a-third'); s.f('File').type('my: name'); await s.done(); assert.match(s.app.text('archive/my name.md'), /^title: A third$/m); assert.match(s.own.editor.text, /\[\[my name\|A third\]\]/);
 });
 test('the new note opens in a tab of its own beside the PDF, cursor above # Flashcards; your next words go there', async () => {
   const s = await start(); await s.p.pairs.open(s.v.leaf, s.app.file('lit/@paper.md')); await s.ask(); s.f('Title').type('Title Analysis'); await s.done(); const v = s.app.leaves.find((l: any) => l.view.file?.path === NAME).view;
@@ -68,9 +68,15 @@ test('Cmd+Z after a new concept note does not take an older highlight instead', 
 });
 
 test('Chapter note: made from the literature note with number and pages, linked in its heading, opened beside the page; the second time it opens', async () => {
-  const s = await start({ 'useful/templates/note-chapter.md': "---\ntitle:\nauthor(s):\nsource:\nchapter:\npages:\n---\n" }), OF = '01 library/title-of-the-tantra.md';
+  const s = await start({ 'forms/new-chapter.md': "---\ntitle:\nauthor(s):\nsource:\nchapter:\npages:\n---\n" }), OF = 'archive/title-of-the-tantra.md';
   s.v.doc.outline = [{ title: '1. Title of the Tantra', page: 1, depth: 0 }, { title: '2. Later', page: 2, depth: 0 }]; s.v.labels = { of: (n: number) => ({ text: String(n + 142), sure: true }) };
   const at = await s.p.chapterNote(s.v, null, '1. Title of the Tantra'); assert.deepEqual(notices, []); assert.equal(at.path, OF);
   assert.match(s.app.text(OF), /^title: Title of the Tantra$[\s\S]*Somadeva Vasudeva[\s\S]*^source: "\[\[@paper\]\]"$[\s\S]*^chapter: 1$\n^pages: "?143"?$/m); assert.match(s.app.text('lit/@paper.md') + s.own.editor.text, /## 1\. \[\[title-of-the-tantra\|Title of the Tantra\]\]/);
   const n = s.app.all.size; assert.equal(await s.p.chapterNote(s.v, null, '1. Title of the Tantra'), at); assert.equal(s.app.all.size, n);
+});
+test('the note of a chapter made when Two in its title was still read as a number opens again; a new one has the whole title and no number', async () => {
+  const lit = '---\ntitle: Snow\n---\n\n## Two [[cultures|Cultures]]\n\nMine.\n\n## C Programming\n', s = { app: vault({ 'lit/snow.md': lit, 'library/chapters/cultures.md': '---\ntitle: Cultures\nchapter: 2\n---\nHis.\n' }) } as any, p = new Reader(s.app);
+  p.prefs = () => ({ colors: COLORS, kinds: DEFAULT_KINDS.map((k: any) => ({ ...k, template: '' })) }); p.saveData = async () => {}; p.loadData = async () => null; p.wire(); const own = s.app.file('lit/snow.md'), n = s.app.all.size;
+  const old = await p.chapterNote(null, own, 'Two Cultures'); assert.equal(old.path, 'library/chapters/cultures.md'); assert.equal(s.app.text(old.path), '---\ntitle: Cultures\nchapter: 2\n---\nHis.\n'); assert.equal(s.app.all.size, n); assert.equal(await p.writer.text(own), lit);
+  const made = await p.chapterNote(null, own, 'C Programming'); assert.match(made.path, /\/c-programming\.md$/); assert.match(s.app.text(made.path), /title: C Programming\n/); assert.doesNotMatch(s.app.text(made.path), /chapter: \d/); assert.equal(await p.writer.text(own), lit.replace('## C Programming', '## [[c-programming|C Programming]]'));
 });

@@ -113,3 +113,9 @@ test('the same book in another printing; not a review of it, not another one wit
   assert.ok(sameBook(b('Breath', 'James Nestor'), b('Breath: The New Science', 'James Nestor\nX Y')));
   assert.ok(!sameBook(b('Yoga: Immortality', 'Mircea Eliade'), b('Yoga: Immortality', 'Mircea Eliade', 'article-journal'))); assert.ok(!sameBook(b('Yoga: Immortality', 'A Eliade'), b('Yoga: A Beginning', 'A Eliade'))); assert.ok(!sameBook(b('Yoga', 'Iyengar'), b('Yoga', 'Eliade')));
 });
+
+test('signs written as entities, by number, by name or in hexadecimal; an impossible number stays as it is', () => {
+  const title = (s: string): string => fromRegister({ type: 'journal-article', title: s })!.title;
+  assert.equal(title('L&#x2019;&eacute;t&#233; &#X41; &ouml;&Uuml;&ccedil;&ntilde;&aring; &oslash;&szlig; &alpha;-synuclein &amp; x&ndash;y&hellip;'), 'L’été A öÜçñå øß α-synuclein & x–y…');
+  for (const s of ['a &#99999999; b', 'a &#x110000; b', 'a &#0; b', 'a &#xD800; b', 'a &nothing; b', 'a &xacute; b']) assert.equal(title(s), s);
+});

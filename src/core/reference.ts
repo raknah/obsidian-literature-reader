@@ -16,12 +16,21 @@ export const rec = (v: unknown): Rec => (v && typeof v === 'object' ? v as Rec :
 export const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 export const recs = (v: unknown): Rec[] => arr(v).map(rec);
 
-const ENTITY: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: '\'', nbsp: ' ' };
+const ENTITY: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: '\'', nbsp: ' ', ndash: '–', mdash: '—', lsquo: '‘', rsquo: '’', sbquo: '‚', ldquo: '“', rdquo: '”', bdquo: '„', laquo: '«', raquo: '»', hellip: '…', middot: '·', times: '×', deg: '°', plusmn: '±', micro: 'µ',
+  szlig: 'ß', oslash: 'ø', Oslash: 'Ø', aelig: 'æ', AElig: 'Æ', oelig: 'œ', OElig: 'Œ', lstrok: 'ł', Lstrok: 'Ł', eth: 'ð', thorn: 'þ', alpha: 'α', beta: 'β', gamma: 'γ', delta: 'δ', Delta: 'Δ', epsilon: 'ε', kappa: 'κ', lambda: 'λ', mu: 'μ', sigma: 'σ', tau: 'τ', omega: 'ω' };
+/** The signs over a letter and under it, as in `&eacute;`. */
+const ACCENT: Record<string, string> = { grave: '\u0300', acute: '\u0301', circ: '\u0302', tilde: '\u0303', uml: '\u0308', ring: '\u030a', caron: '\u030c', cedil: '\u0327' };
+/** One entity; what is none stays as it is written. */
+function sign(all: string, n?: string, w = ''): string {
+  if (n) { const c = Number(n.replace(/^x/i, '0x')); return c > 0 && c <= 0x10ffff && !(c >= 0xd800 && c <= 0xdfff) ? String.fromCodePoint(c) : all; }
+  const m = /^([a-z])([a-z]+)$/i.exec(w), one = m && ACCENT[m[2]] ? (m[1] + ACCENT[m[2]]).normalize('NFC') : '';
+  return ENTITY[w] ?? (one.length === 1 ? one : all);
+}
 /** One line of plain text, an accent and its letter as one sign; the first of a list; empty for what is no text. */
 function text(v: unknown): string {
   const s: unknown = Array.isArray(v) ? v[0] : v;
   if (typeof s !== 'string' && typeof s !== 'number') return '';
-  const flat = String(s).replace(/<\/(?:jats:)?(?:p|title|sec)>/g, ' ').replace(/<\/?[a-z][^<>]*>/gi, '').replace(/&(?:#(\d+)|(\w+));/g, (all: string, n?: string, w?: string) => (n ? String.fromCodePoint(Number(n)) : ENTITY[w!] ?? all));
+  const flat = String(s).replace(/<\/(?:jats:)?(?:p|title|sec)>/g, ' ').replace(/<\/?[a-z][^<>]*>/gi, '').replace(/&(?:#(\d+|x[\da-f]+)|(\w+));/gi, sign);
   return flat.normalize('NFC').replace(/\s+/g, ' ').trim();
 }
 const fold = (s: string): string => s.normalize('NFKD').replace(/\p{M}/gu, '').replace(/ø/gi, 'o').replace(/ł/gi, 'l').replace(/đ/gi, 'd').replace(/ß/g, 'ss').replace(/æ/gi, 'ae').toLowerCase();
@@ -206,7 +215,7 @@ export const isTalk = (c: Csl): boolean => c.type === 'speech';
 /** Its file in the vault, and the property that leads there. */
 export interface Filed { as: 'pdf' | 'epub' | 'tape'; link: string }
 
-/** The properties of a literature note, in the order of your. Known and empty ones you fill in yourself are there; what is not known is left out. */
+/** The properties of a literature note, in the order of yours. Known and empty ones you fill in yourself are there; what is not known is left out. */
 export function properties(c: Csl, key: string, today: string, o: { file?: Filed; cover?: string }): Props {
   const book = isBook(c), when = yearOf(c), known = some<Props>({
     id: key, type: book ? ['[[books]]'] : c.type, title: c.title, issued: c.issued, 'title-short': shortTitle(c.title), page: c.page, URL: c.URL, DOI: c.DOI, 'container-title': c['container-title'], volume: c.volume, number: c.issue ?? c.number,

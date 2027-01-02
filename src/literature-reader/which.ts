@@ -1,11 +1,10 @@
 /** "Which work is this?": your own notes first, then what the catalogue knows. Enter takes the first. */
-import { Platform } from 'obsidian';
 import type { Work } from './library.ts';
 
 export interface OwnNote { path: string; name: string }
 export interface WhichOptions {
   words: string;
-  /** Search at once. Otherwise nothing leaves the device before you type or presses Enter. */
+  /** Search at once: you have just asked for it. Otherwise the words wait for your press, and leave the device only when you press or type. */
   now: boolean;
   notes(q: string): OwnNote[];
   /** `show` gets all that is found so far, each time a catalogue has answered. Throws when none can be reached. */
@@ -89,6 +88,15 @@ export function openWhich(el: HTMLElement, o: WhichOptions): () => void {
   });
   if (o.onHand) box.createEl('button', { cls: 'pdfr-other', text: 'Fill in by hand' }).addEventListener('click', () => { if (open) o.onHand!(); });
   if (o.onLater) box.createEl('button', { cls: 'pdfr-other', text: 'Decide later' }).addEventListener('click', () => { if (open) { stop(); o.onLater!(); } });
-  if (o.now) void search(); else show([], o.words && !o.notes(o.words).length ? (Platform.isMobile ? 'Tap Search on the keyboard.' : 'Press Enter to search.') : '');
+  if (o.now) void search(); else {
+    show([], '');
+    // Words you did not type yourself: taken from the file, they go out only at your press. Below your notes, so Enter takes those first.
+    if (o.words) {
+      const b = list.createEl('button');
+      b.createEl('b', { text: 'Search for these words' }); b.createEl('small', { text: 'Sends them to the catalogues' });
+      const go = (): void => { if (open && !asked) void search(); };
+      b.addEventListener('click', go); rows.push({ b, take: go }); mark();
+    }
+  }
   return stop;
 }

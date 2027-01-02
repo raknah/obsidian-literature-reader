@@ -4,18 +4,18 @@ import type { Kind } from '../src/core/note-make.ts';
 import { doc, obsidian, page, TFile } from './adapter.ts';
 
 /** The tests are written for the layout the reader had before its defaults became neutral: its places and kinds, as saved settings. */
-const of = (id: string, name: string, folder: string, file: string, type: string, ask: string[]): Kind => ({ id, name, folder, template: `useful/templates/${file}.md`, type: `[[${type}]]`, ask });
+const of = (id: string, name: string, folder: string, file: string, type: string, ask: string[]): Kind => ({ id, name, folder, template: `forms/${file}.md`, type: `[[${type}]]`, ask });
 export const HIS_SETTINGS = {
-  folder: '01 library/literature', files: 'files/papers', books: '01 library/books', covers: 'files/books', bibliography: 'files/papers/bibliography.json',
+  folder: 'archive/literature', files: 'files/papers', books: 'archive/books', covers: 'files/books', bibliography: 'files/papers/bibliography.json',
   body: '## Notes\n\n### Problem Statement\n\n### Methodology\n\n### Key Ideas\n\n### Reflection',
-  quoted: 'useful/templates/note-quoted-source.md',
+  quoted: 'forms/new-quoted-source.md',
   kinds: [
-    of('tag', 'Tag', '01 library/tags', 'note-tag', 'tags', ['tags']),
-    of('idea', 'Idea', '03 ideas', 'note-idea', 'ideas', ['tags']),
-    of('concept', 'Concept', '01 library', 'note-concept', 'concepts', ['tags']),
-    of('book', 'Book', '01 library/books', 'note-book-to-read', 'books', ['author(s)', 'tags']),
-    of('entity', 'Entity', '01 library/entities', 'note-entity', 'entities', ['kind', 'role', 'tradition']),
-    of('chapter', 'Chapter', '01 library', 'note-chapter', 'chapters', ['tags']),
+    of('tag', 'Tag', 'archive/tags', 'new-tag', 'tags', ['tags']),
+    of('idea', 'Idea', 'drafts', 'new-idea', 'ideas', ['tags']),
+    of('concept', 'Concept', 'archive', 'new-concept', 'concepts', ['tags']),
+    of('book', 'Book', 'archive/books', 'new-book', 'books', ['author(s)', 'tags']),
+    of('entity', 'Entity', 'archive/entities', 'new-entity', 'entities', ['kind', 'role', 'tradition']),
+    of('chapter', 'Chapter', 'archive', 'new-chapter', 'chapters', ['tags']),
   ],
 };
 export const HIS_KINDS = HIS_SETTINGS.kinds;

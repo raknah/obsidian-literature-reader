@@ -62,3 +62,17 @@ test('the line beside a passage has the colour the highlight has in its note', (
   assert.match(ruleOf(C, f('idea', 'x #spaced')), /spaced/, 'gold wins, as in the note'); assert.doesNotMatch(ruleOf(C, f('', 'x #spacedout')), /spaced/); assert.equal(ruleOf(C, f('', 'x', [])), 'var(--text-faint)');
   assert.match(keptCss(C), /\.pdfr-kept.*metadata="idea".*#19b5b8/); assert.ok(colourOf(C, 'idea'));
 });
+
+test('a comment that ends in code is one comment: its number is found from each of its lines, it is copied whole, and the quotation goes above all of it', () => {
+  for (const code of ['```js\nlet x = 1\n```', '```js\na\n\nlet x = 1\n```', '$$\nx^2\n$$']) {
+    const c = `Like this:\n${code}\n${A}`, t = `## One\n\nBefore.\n\n${c}\n\nAfter.\n`;
+    for (const at of [t.indexOf('Like') + 2, t.indexOf(A) + 4, t.indexOf(code) + code.length - 1]) { assert.equal(refAt(t, at)?.label, 'p 3'); assert.equal(take(t, at, at)?.text, c); }
+    assert.equal(pick(t, 'Like this:')!.text, `Like this: ${A}`);
+    const q = put(t, above(t, t.indexOf(A), HL, AT)); assert.equal(q, t.replace('Like this', `${HL}\n\nLike this`)); assert.equal(above(q, q.lastIndexOf(A), HL, AT), null);
+    const two = `${HL}\n\n${c}\n\nMine. ${A}`; assert.equal(above(two, two.lastIndexOf(A), 'Q', AT), null, 'one such comment may stand between');
+  }
+  const own = '```js\nx\n```\n'; assert.equal(refAt(own, 7), null); assert.equal(take(own, 7, 7), null);
+});
+test('the tags at the end of a highlight are not copied, in a quoted paragraph either; a sign of the text that looks like one is', () => {
+  for (const [s, is] of [['> A line.\n>\n> #spaced', '> A line.'], ['> A line.\n> related: [[x]]', '> A line.'], ['A \\#line', 'A \\#line'], ['A line \\^id', 'A line \\^id']]) assert.equal(plainEnd(s), is, s);
+});

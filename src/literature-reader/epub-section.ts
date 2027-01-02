@@ -58,7 +58,7 @@ function declarations(style: CSSStyleDeclaration, picture = false): string {
   return out.join('; ');
 }
 
-/** Print, a drawing or an equation on white: its paper takes the colour of your, as in a PDF. A photograph stays as it is. */
+/** Print, a drawing or an equation on white: its paper takes the colour of yours, as in a PDF. A photograph stays as it is. */
 function onPaper(img: HTMLImageElement): boolean {
   const { naturalWidth: w, naturalHeight: h } = img;
   if (h && h < 8) return true; // a line
@@ -107,7 +107,8 @@ export class SectionEl implements Sheet {
       if (this.from.about.language) text.lang = this.from.about.language;
       this.pieces = s.items.map(() => []);
       this.build(s.root, text, s.file);
-      this.items = s.items; this.sheet.prepend(text);
+      // Asked before it was drawn, it had no words.
+      this.items = s.items; this.all = null; this.sheet.prepend(text);
     } catch (e) {
       if (this.gone) return;
       console.error('Literature Reader', e);

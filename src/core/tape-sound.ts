@@ -12,7 +12,7 @@ export const UNTOUCHED: Readonly<Sound> = { noise: 0, rumble: 0, hiss: 0, hum: 0
 /** How a tape sounds until you change something: the voice, with a trace of the room, so that it does not stand in a void. */
 export const SOUND: Readonly<Sound> = { ...UNTOUCHED, noise: 0.8, rumble: 80 };
 
-/** What a preset sets. How loud and how fast you listen are your, whatever the tape. */
+/** What a preset sets. How loud and how fast you listen are yours, whatever the tape. */
 type Tone = Omit<Sound, 'volume' | 'speed'>;
 const tone = (t: Partial<Tone>): Tone => { const { volume: _v, speed: _s, ...rest } = UNTOUCHED; return { ...rest, ...t }; };
 export interface Preset { id: string; name: string; tone: Tone }

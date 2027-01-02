@@ -24,7 +24,7 @@ export class Tongues {
       return together(built, of, offered(Object.keys(dics)).filter((x) => !meant(x.id, of)).map((x): Tongue => ({ id: x.id, name: nameOf(x.id), file: dics[x.code] })));
     })();
   }
-  /** The ones to suggest from: your, as far as they are here, or the usual one; and those that are not here. */
+  /** The ones to suggest from: yours, as far as they are here, or the usual one; and those that are not here. */
   async chosen(his: readonly string[] | null, recording: string): Promise<{ on: Tongue[]; missing: string[] }> {
     const here = await this.here(), ids = his ?? usual(recording, spoken(), here), on: Tongue[] = [], missing: string[] = [];
     for (const id of ids) { const t = id === IAST ? here.find((x) => x.id === id) : meant(id, here); if (!t) missing.push(id); else if (!on.includes(t)) on.push(t); }

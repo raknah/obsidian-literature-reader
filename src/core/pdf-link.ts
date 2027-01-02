@@ -35,5 +35,5 @@ export function formatLink(l: PdfLink): string {
 /** The same passage, whatever the colour and however the PDF is named. */
 export const samePlace = (a: PdfLink, b: PdfLink): boolean => JSON.stringify([a.page, a.range, a.rect]) === JSON.stringify([b.page, b.range, b.rect]);
 
-/** The passage named by its page, for a sentence of your: it has no colour, since only the highlight has one. */
+/** The passage named by its page, for a sentence of yours: it has no colour, since only the highlight has one. */
 export const formatReference = (l: PdfLink, label: string): string => `[[${formatLink({ ...l, color: undefined })}|${label.replace(/[[\]|]/g, '')}]]`;

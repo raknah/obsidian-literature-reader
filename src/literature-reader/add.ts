@@ -253,7 +253,7 @@ export class Adding {
     await this.lib.folderFor(to.slice(0, to.lastIndexOf('/')));
     const at = await this.lib.free(to, '.tape'), paths: string[] = [];
     // The sound first: an order without it could not be carried out.
-    const whole = from.reduce((n, f) => n + (typeof f === 'string' ? 0 : f.size), 0), copies: TFile[] = [];
+    const whole = from.reduce((n, f) => n + (typeof f === 'string' ? 0 : f.size), 0), copies: TFile[] = [], undo = async (): Promise<void> => { for (const c of copies) await this.app.vault.delete(c).catch(() => {}); };
     for (const [i, f] of from.entries()) {
       if (typeof f === 'string') { paths.push(f); continue; }
       const near = await this.lib.free(`${at.slice(0, -5)} as recorded${i ? ` ${i + 1}` : ''}`, `.${/\.(\w+)$/.exec(called[i])?.[1].toLowerCase() ?? 'm4a'}`), before = from.slice(0, i).reduce((n, x) => n + (x as File).size, 0);
@@ -262,14 +262,14 @@ export class Adding {
         for (let n = PIECE; n < f.size; n += PIECE) { if (!far((before + n) / whole)) throw new Error(`${called[i]} was not added.`); await this.app.vault.appendBinary(copy, await f.slice(n, n + PIECE).arrayBuffer()); }
       } catch (e) {
         // Half a recording is of no use, and it is only the copy.
-        for (const c of copies) await this.app.vault.delete(c).catch(() => {});
+        await undo();
         throw e;
       }
       paths.push(near.split('/').pop()!);
     }
-    const file = await this.app.vault.create(at, ordered(source, orderOf(paths[0], 'en-US', o, paths.slice(1), called)));
+    const file = await this.app.vault.create(at, ordered(source, orderOf(paths[0], 'en-US', o, paths.slice(1), called))).catch(async (e: unknown) => { await undo(); throw e; });
     let own = note;
-    if (note) { if (!await this.link(file, note)) { await this.app.fileManager.trashFile(file); throw new Error(`The property tape of ${plain(note)} is not empty.`); } } else own = await this.lib.create(w, key, file, null);
+    if (note) { if (!await this.link(file, note)) { await this.app.fileManager.trashFile(file); await undo(); throw new Error(`The property tape of ${plain(note)} is not empty.`); } } else own = await this.lib.create(w, key, file, null);
     this.pairs.told.set(file, own!);
     if (!Platform.isMobile) void this.tapes.start(file);
     await this.pairs.read(file, null);
@@ -368,7 +368,7 @@ export class Adding {
     return done;
   }
   private answered(pdf: TFile): void { const o = this.open.get(pdf); if (o && !this.blocked(pdf)) { this.open.delete(pdf); o.ok(); } }
-  /** You mark something or opens the PDF again: the question may come again. */
+  /** You mark something or open the PDF again: the question may come again. */
   again(pdf: TFile): void { this.refused.delete(pdf); }
   /** A PDF has another name; a question about its name may be answered by that. */
   renamed(pdf: TFile): void { this.answered(pdf); for (const q of this.asked(pdf)) if (!q.done) void this.draw(q); }
@@ -377,8 +377,8 @@ export class Adding {
   async find(v: { file: TFile | null; leaf: WorkspaceLeaf }): Promise<void> {
     const pdf = v.file!, note = this.pairs.noteOf(pdf);
     this.facts.delete(pdf);
-    if (!note) { await this.look(pdf, () => this.ask(v.leaf, pdf, true)); return; }
     this.auto.add(pdf);
+    if (!note) { await this.look(pdf, () => this.ask(v.leaf, pdf, true)); return; }
     const f = await this.factsOf(pdf), w = await this.reference(f);
     this.tried.add(f);
     if (w) await this.fill(pdf, note, w); else await this.ask(v.leaf, pdf, true);
@@ -502,7 +502,7 @@ export class Adding {
     await this.lib.search(q, (works) => show([...first, ...rank(works, file)]));
   }
   private tried = new Set<Facts>();
-  /** You asked for the reference, so the search goes out by itself. */
+  /** You ran *Find the reference*, so the search goes out at once. For a file you only added, the words of its title wait for a press. */
   private auto = new Set<TFile>();
   /** Added since Obsidian started: these may be moved to their name. */
   private fresh = new Set<TFile>();
@@ -522,7 +522,7 @@ export class Adding {
 
   /** Looks up while the page is on screen already; `show` opens it. */
   private look(pdf: TFile, show: () => Promise<unknown>, ask = true): Promise<TFile | null> {
-    this.looking.add(pdf); this.auto.add(pdf);
+    this.looking.add(pdf);
     return this.make(pdf, async () => {
       let w: Work | null = null;
       try {
@@ -620,7 +620,7 @@ export class Adding {
 
   // ---- files
 
-  /** Writes `pdf` into a note you have, and nothing else; false if something of your stands there. */
+  /** Writes `pdf` into a note you have, and nothing else; false if something else of your stands there. */
   private async link(pdf: TFile, note: TFile): Promise<boolean> {
     const link = this.app.metadataCache.fileToLinktext(pdf, note.path);
     const ok = this.pairs.pdfOf(note) === null && await this.writer.edit(note, (t) => withPdf(t, link));

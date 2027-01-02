@@ -176,6 +176,9 @@ export const obsidian: Record<string, any> = { requireApiVersion: () => true, Ed
   setIcon() {}, loadPdfJs: async () => ({}), getLinkpath: (l: string) => l.split('|')[0].split('#')[0], normalizePath: (p: string) => p.replace(/\/+/g, '/').replace(/^\/|\/$/g, ''), debounce: (f: unknown) => f, requestUrl: async () => ({ status: 500, headers: {} }), parseYaml: (t: string) => Object.fromEntries(t.split('\n').filter((l) => /^[\w()-]+:/.test(l)).map((l) => { const i = l.indexOf(':'); return [l.slice(0, i), l.slice(i + 1).trim().replace(/^"|"$/g, '')]; })), getFrontMatterInfo: (t: string) => { const m = /^---\n([\s\S]*?)\n---/.exec(t); return { exists: !!m, frontmatter: m?.[1] ?? '', contentStart: m ? m[0].length + 1 : 0 }; }, MarkdownRenderer: { async render() {} } };
 
 /** The exports of one source file, run against the stubs. */
+/** The microphones of the computer, set by a test that needs them (tests/ear.test.ts). */
+export const mics: Record<string, any> = {};
+
 export function adapter<T = Record<string, any>>(file: string): T {
   const code = esbuild.buildSync({ entryPoints: [join(ROOT, file)], bundle: true, write: false, format: 'cjs', platform: 'node', external: ['obsidian', 'electron', '@codemirror/*', '@lezer/*'], logLevel: 'silent' }).outputFiles[0].text;
   const mod = { exports: {} as T };
@@ -186,6 +189,6 @@ export function adapter<T = Record<string, any>>(file: string): T {
     createDiv: (o?: any) => new El('div', o), KeyboardEvent: class { type: string; constructor(type: string, o: object) { this.type = type; Object.assign(this, o); } },
     createSpan: (o?: any) => new El('span', o), createFragment: (f?: (e: El) => void) => { const e = new El('fragment'); f?.(e); return e; },
     MutationObserver: class { observe() {} disconnect() {} },
-    window, activeWindow: window, document: doc, activeDocument: doc, HTMLElement: El, HTMLInputElement: El, HTMLTextAreaElement: El, Node: El, Element: El, navigator: { platform: 'MacIntel', clipboard: { writeText: async (s: string) => { clipboard.push(s); } } }, Map, Date, Math, JSON, Intl, performance });
+    window, activeWindow: window, document: doc, activeDocument: doc, HTMLElement: El, HTMLInputElement: El, HTMLTextAreaElement: El, Node: El, Element: El, AudioContext: class { constructor() { return mics.context(); } }, navigator: { platform: 'MacIntel', mediaDevices: mics, clipboard: { writeText: async (s: string) => { clipboard.push(s); } } }, Map, Date, Math, JSON, Intl, performance });
   return mod.exports;
 }

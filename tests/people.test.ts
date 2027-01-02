@@ -41,10 +41,10 @@ test('the name the cursor stands in', () => {
 const { beforeEach } = await import('node:test'), { adapter, notices, said } = await import('./adapter.ts') as any, { COLORS, reset, rest } = await import('./literature-reader.ts') as any, { vault } = await import('./pdf-vault.ts') as any;
 const Reader = (adapter('src/literature-reader/main.ts') as any).default, { ReferenceForm } = adapter('src/literature-reader/form.ts') as any;
 beforeEach(async () => { await reset(); notices.length = 0; said.length = 0; });
-const NOTES = { '01 library/entities/Robert L. Halden.md': '---\ntitle: Robert L. Halden\ntype:\n  - "[[entities]]"\n---\n', 'b/King.md': '---\ntitle: King\nauthor(s):\n  - "[[Robert L. Halden]]"\n---\n', 'b/Lamps.md': '---\ntitle: Lamps\nauthor(s):\n  - "[[Ada Winter]]"\n---\n' };
+const NOTES = { 'archive/entities/Robert L. Halden.md': '---\ntitle: Robert L. Halden\ntype:\n  - "[[entities]]"\n---\n', 'b/King.md': '---\ntitle: King\nauthor(s):\n  - "[[Robert L. Halden]]"\n---\n', 'b/Lamps.md': '---\ntitle: Lamps\nauthor(s):\n  - "[[Ada Winter]]"\n---\n' };
 function start(): any {
   const app = vault(NOTES), p = new Reader(app);
-  p.data = {}; p.prefs = () => ({ colors: COLORS, dropRefs: true, noteSide: 'right', opens: 'reader', folder: '01 library/literature', files: 'files/papers', books: 'books', covers: 'files/books', bibliography: '', body: '## Notes', hears: 'apple' }); p.wire(); p.taken = true;
+  p.data = {}; p.prefs = () => ({ colors: COLORS, dropRefs: true, noteSide: 'right', opens: 'reader', folder: 'archive/literature', files: 'files/papers', books: 'books', covers: 'files/books', bibliography: '', body: '## Notes', hears: 'apple' }); p.wire(); p.taken = true;
   app.onPdf = async (v: any) => { v.setWaiting = () => {}; v.state = {}; };
   p.tapes.missing = () => null; p.tapes.start = async () => {}; p.tapes.whisper = () => 'no'; p.adding.whereIs = () => '/his/x.mp3';
   return { app, p, md: () => [...app.all.keys()].find((x: string) => x.endsWith('.md') && !(x in NOTES))! };

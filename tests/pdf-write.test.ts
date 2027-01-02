@@ -355,20 +355,20 @@ test('a quotation set close to the words above it keeps its own paragraph', () =
 const TAG = "---\ntitle:\ntype:\n  - \"[[tags]]\"\nrelated:\ncreated: <% tp.date.now('YYYY-MM-DD') %>\n---\n", KEPT = '[[paper.pdf#page=1&selection=0,0,0,2|pdf p 1]]';
 const WE = { kind: 'text', parts: [{ page: 1, range: { from: { item: 0, offset: 0 }, to: { item: 0, offset: 2 } } }] };
 test('a new tag is made when the highlight is written, with its properties; closing the pen makes no note', async () => {
-  const s = await start({ 'useful/templates/note-tag.md': TAG }), own = s.app.show('lit/@paper.md'), n = s.app.all.size; s.drag(s.at(1, 0), s.at(1, 1)); s.press('['); const f = () => s.v.contentEl.querySelector('.pdfr-pen input')!;
+  const s = await start({ 'forms/new-tag.md': TAG }), own = s.app.show('lit/@paper.md'), n = s.app.all.size; s.drag(s.at(1, 0), s.at(1, 1)); s.press('['); const f = () => s.v.contentEl.querySelector('.pdfr-pen input')!;
   f().type('What is a self?'); f().fire('keydown', { key: 'Enter' }); f().fire('keydown', { key: 'Escape' }); s.press('Escape'); await s.settled(); assert.equal(s.app.all.size, n);
   s.drag(s.at(1, 0), s.at(1, 1)); s.press('['); f().type('What is a self?'); f().fire('keydown', { key: 'Enter' }); f().type('auti'); f().fire('keydown', { key: 'Enter' }); f().fire('keydown', { key: 'Enter' }); await s.settled();
-  assert.match(s.app.text('01 library/tags/What is a self.md'), /^title: What is a self\?$[\s\S]*^related:\n {2}- "\[\[@paper\]\]"$/m); assert.match(own.editor.text, /`pdf p 1` \[\[What is a self\]\] \[\[autism\]\] \[\[paper\.pdf/); assert.deepEqual(notices, []);
+  assert.match(s.app.text('archive/tags/What is a self.md'), /^title: What is a self\?$[\s\S]*^related:\n {2}- "\[\[@paper\]\]"$/m); assert.match(own.editor.text, /`pdf p 1` \[\[What is a self\]\] \[\[autism\]\] \[\[paper\.pdf/); assert.deepEqual(notices, []);
 });
 const CONCEPT = "---\ntitle:\nauthor(s):\nyear:\nsource:\ntype:\n  - \"[[concepts]]\"\ntags:\nrelated:\ncreated: <% tp.date.now('YYYY-MM-DD') %>\n---\n", WORK = NOTE.replace('type: article-journal', 'type: article-journal\nauthor(s): "[[A. Author]]"\nyear: 2004');
 test('New concept: the note has author, year, source and the other tags; the index lists it under the chapter; the highlight names it', async () => {
-  const s = await start({ 'useful/templates/note-concept.md': CONCEPT, 'lit/@paper.md': WORK }), own = s.app.show('lit/@paper.md'); s.v.doc.outline = [{ title: 'One', depth: 0, page: 1 }, { title: 'Notes', depth: 0, page: 5 }];
-  s.p.capture(s.v, WE, M('idea', { tags: [{ name: 'Systems of Yoga', isNew: 'concept' }, { name: 'autism' }] })); await s.settled(); const t = s.app.text('01 library/systems-of-yoga.md');
+  const s = await start({ 'forms/new-concept.md': CONCEPT, 'lit/@paper.md': WORK }), own = s.app.show('lit/@paper.md'); s.v.doc.outline = [{ title: 'One', depth: 0, page: 1 }, { title: 'Notes', depth: 0, page: 5 }];
+  s.p.capture(s.v, WE, M('idea', { tags: [{ name: 'Systems of Yoga', isNew: 'concept' }, { name: 'autism' }] })); await s.settled(); const t = s.app.text('archive/systems-of-yoga.md');
   assert.match(t, /^title: Systems of Yoga$[\s\S]*A\. Author[\s\S]*^year: 2004$[\s\S]*^source: "\[\[@paper\]\]"$[\s\S]*^related:\n {2}- "\[\[autism\]\]"$/m); assert.match(own.editor.text, /## One\n\n### \[\[systems-of-yoga\|Systems of Yoga\]\]\n+## Notes/); assert.match(own.editor.text, /`pdf p 1` \[\[systems-of-yoga\]\] \[\[autism\]\] \[\[paper/); assert.deepEqual(notices, []);
 });
 test('New concept on a highlight that is there: the same', async () => {
-  const s = await start({ 'useful/templates/note-concept.md': CONCEPT, 'lit/@paper.md': `${WORK}\n---\n\n# Highlights\n\n${mark('We').replace('[[', '[[autism]] [[')}\n` }), own = s.app.show('lit/@paper.md'); await s.p.refresh(s.v); s.p.edit(s.v, s.v.highlights[0].id); s.press('['); const f = s.v.contentEl.querySelector('.pdfr-pen input')!;
-  f.type('Systems of Yoga'); f.fire('keydown', { key: 'ArrowDown' }); f.fire('keydown', { key: 'Enter' }); await s.settled(); assert.match(s.app.text('01 library/systems-of-yoga.md'), /^related:\n {2}- "\[\[autism\]\]"$/m); assert.match(own.editor.text, /## Notes\n\nMy own words\.\n\n### \[\[systems-of-yoga\|/); assert.match(own.editor.text, /`p 1` \[\[autism\]\] \[\[systems-of-yoga\]\] \[\[paper/);
+  const s = await start({ 'forms/new-concept.md': CONCEPT, 'lit/@paper.md': `${WORK}\n---\n\n# Highlights\n\n${mark('We').replace('[[', '[[autism]] [[')}\n` }), own = s.app.show('lit/@paper.md'); await s.p.refresh(s.v); s.p.edit(s.v, s.v.highlights[0].id); s.press('['); const f = s.v.contentEl.querySelector('.pdfr-pen input')!;
+  f.type('Systems of Yoga'); f.fire('keydown', { key: 'ArrowDown' }); f.fire('keydown', { key: 'Enter' }); await s.settled(); assert.match(s.app.text('archive/systems-of-yoga.md'), /^related:\n {2}- "\[\[autism\]\]"$/m); assert.match(own.editor.text, /## Notes\n\nMy own words\.\n\n### \[\[systems-of-yoga\|/); assert.match(own.editor.text, /`p 1` \[\[autism\]\] \[\[systems-of-yoga\]\] \[\[paper/);
 });
 test('the tag cannot be made: the highlight is there and you are told', async () => {
   const s = await start(), own = s.app.show('lit/@paper.md'), create = s.app.vault.create; s.app.vault.create = async () => { throw new Error('disk'); };
@@ -376,7 +376,7 @@ test('the tag cannot be made: the highlight is there and you are told', async ()
 });
 test('a new tag on a mark that is in the note, and away again', async () => {
   const s = await start({ 'lit/@paper.md': `${NOTE}\n${mark('We')}\n` }), own = s.app.show('lit/@paper.md'); await s.p.refresh(s.v); s.p.edit(s.v, s.v.highlights[0].id); s.press('['); const f = s.v.contentEl.querySelector('.pdfr-pen input')!;
-  f.type('a: b'); f.fire('keydown', { key: 'Enter' }); await s.settled(); assert.match(own.editor.text, /`p 1` \[\[a b\]\] \[\[paper/); assert.ok(s.app.file('01 library/tags/a b.md')); f.fire('keydown', { key: 'Backspace' }); await s.settled(); assert.match(own.editor.text, /`p 1` \[\[paper/);
+  f.type('a: b'); f.fire('keydown', { key: 'Enter' }); await s.settled(); assert.match(own.editor.text, /`p 1` \[\[a b\]\] \[\[paper/); assert.ok(s.app.file('archive/tags/a b.md')); f.fire('keydown', { key: 'Backspace' }); await s.settled(); assert.match(own.editor.text, /`p 1` \[\[paper/);
 });
 /** The literature note as it is after a comment: in the index, under its only chapter. */
 const indexed = (words: string): string => NOTE.replace('My own words.\n', `My own words.\n\n${words} ${KEPT}\n`);
@@ -391,7 +391,7 @@ test('Cmd+Z takes back highlight and words; words you have changed since stay', 
   const s = await start(), own = s.app.show('lit/@paper.md'); s.pick(11, 13); await s.settled(); const was = own.editor.text; s.p.capture(s.v, WE, M('idea', { words: 'Mine.' })); await s.settled(); await back(s); assert.equal(own.editor.text, was);
   s.p.capture(s.v, WE, M('idea', { words: 'Mine.' })); await s.settled(); own.editor.text = own.editor.text.replace('Mine.', 'Mine, better.'); await back(s); assert.equal(findCallouts(own.editor.text, () => true).length, 1); assert.match(own.editor.text, /Mine, better\. \[\[paper/); assert.match(notices.at(-1)!, /changed.*stay/);
 });
-test('words added to a mark go into the index after those that are there; words of your from before stay where they are', async () => {
+test('words added to a mark go into the index after those that are there; words of yours from before stay where they are', async () => {
   const ref = '[[paper.pdf#page=1&selection=0,0,0,3|p 1]]', old = `${NOTE}\n---\n\n# Highlights\n\n${mark('We')}\n\nFrom before. ${ref}\n`, s = await start({ 'lit/@paper.md': old }), own = s.app.show('lit/@paper.md'); await s.p.refresh(s.v);
   const add = async (t: string) => { s.p.edit(s.v, s.v.highlights[0].id); s.press('['); const w = s.v.contentEl.querySelector('.pdfr-pen textarea')!; w.type(t); w.fire('keydown', { key: 'Enter' }); await s.settled(); };
   await add('First.'); await add('Second.'); assert.equal(own.editor.text, old.replace('My own words.\n', `My own words.\n\nFirst. ${ref}\n\nSecond. ${ref}\n`)); assert.equal(s.v.busy(), false);
@@ -400,15 +400,15 @@ test('the highlight cannot be written: your words are on the clipboard with it',
   const s = await start(); s.app.vault.process = async () => { throw new Error('disk'); }; s.p.capture(s.v, WE, M('idea', { words: 'Mine.' })); await s.settled(); assert.match(copied[0], /\n> We\n\nMine\. \[\[paper\.pdf#page=1&selection=0,0,0,2\|pdf p 1\]\]$/);
 });
 test('Obsidian restarts while it waits: tag, highlight and words are written once', async () => {
-  const s = await start({ 'useful/templates/note-tag.md': TAG }); held(s); s.p.capture(s.v, WE, M('idea', { words: 'Mine.', tags: [{ name: 'play', isNew: 'tag' }] })); await rest(5);
+  const s = await start({ 'forms/new-tag.md': TAG }); held(s); s.p.capture(s.v, WE, M('idea', { words: 'Mine.', tags: [{ name: 'play', isNew: 'tag' }] })); await rest(5);
   const q = new Reader(s.app); q.data = JSON.parse(s.p.kept); q.prefs = s.p.prefs; q.wire(); q.adding.noteFor = async () => s.app.file('lit/@paper.md'); q.resume(); await q.settled(); q.resume(); await q.settled();
-  const t = s.app.text('lit/@paper.md'); assert.equal(t.match(/Mine\./g)!.length, 1); assert.ok(t.startsWith(indexed('Mine.'))); assert.match(t, /\[\[play\]\] \[\[paper\.pdf.*\n> We\n$/); assert.ok(s.app.file('01 library/tags/play.md'));
+  const t = s.app.text('lit/@paper.md'); assert.equal(t.match(/Mine\./g)!.length, 1); assert.ok(t.startsWith(indexed('Mine.'))); assert.match(t, /\[\[play\]\] \[\[paper\.pdf.*\n> We\n$/); assert.ok(s.app.file('archive/tags/play.md'));
 });
 test('the colour used last is kept for the next passage', async () => {
   const s = await start(); s.v.host.data = s.p.data; s.pick(0, 1, '3'); await s.settled(); assert.equal(JSON.parse(s.p.kept).color, 'concept'); s.drag(s.at(1, 11), s.at(1, 13)); s.press('['); s.v.contentEl.querySelector('.pdfr-pen input')!.fire('keydown', { key: 'Enter' }); await s.settled(); assert.match(s.app.text('lit/@paper.md'), /\[!hl\|concept\].*\n> to\n/);
 });
 test('names for tags: your folder of tags first, your ideas like any other note, by alias too, no literature notes; with nothing typed those used in this PDF', async () => {
-  const s = await start({ 'z/yoga sutra.md': '', '01 library/tags/the word yoga.md': '', '03 ideas/tantric yoga.md': '---\naliases: [tantra]\n---\n', 'lit/@paper.md': `${NOTE}\n${mark('We').replace('[[', '[[creation as play]] [[')}\n` }); await s.p.refresh(s.v); const names = s.p.names(s.v), got = (q: string) => JSON.parse(JSON.stringify(names(q)));
+  const s = await start({ 'z/yoga sutra.md': '', 'archive/tags/the word yoga.md': '', 'drafts/tantric yoga.md': '---\naliases: [tantra]\n---\n', 'lit/@paper.md': `${NOTE}\n${mark('We').replace('[[', '[[creation as play]] [[')}\n` }); await s.p.refresh(s.v); const names = s.p.names(s.v), got = (q: string) => JSON.parse(JSON.stringify(names(q)));
   assert.deepEqual(got('yoga').map((n: any) => n.text), ['the word yoga', 'yoga sutra', 'tantric yoga']); assert.deepEqual(got('tantra'), [{ link: 'tantric yoga', text: 'tantric yoga', small: 'tantra', exact: true }]); assert.deepEqual(got('paper'), []); assert.deepEqual(got('').map((n: any) => n.link), ['creation as play']);
 });
 
@@ -426,7 +426,7 @@ test('Enter: the highlight in the literature note, your words below the block wi
   const s = await writing(); await s.mark(); assert.match(s.own.editor.text, STORED); assert.equal(s.idea.editor.text.replace(/\n{3,}/, '\n\n'), `# Title analysis\n\nFirst thought.\n\nMine. ${KEPT}\n\nSecond thought.\n`);
   await s.mark({ words: 'And this.' }); assert.ok(s.idea.editor.text.indexOf('Mine.') < s.idea.editor.text.indexOf('And this.') && s.idea.editor.text.indexOf('And this.') < s.idea.editor.text.indexOf('Second')); assert.equal(s.idea.focused, false); assert.deepEqual(notices, []); assert.equal(s.p.data.waiting.length, 0);
 });
-test('in reading view, and without a cursor of your: at the end of your text', async () => {
+test('in reading view, and without a cursor of yours: at the end of your text', async () => {
   const s = await writing('preview', { 'ideas/title.md': `${IDEA}\n---\n\n# Flashcards\n` }); await s.mark(); assert.match(s.app.text('ideas/title.md'), /Second thought\.\n\nMine\. \[\[paper.*\]\]\n+---\n\n# Flashcards\n$/); assert.equal(s.idea.getMode(), 'preview');
 });
 test('Cmd+Enter: the highlight in the literature note, and a copy with its tags above your words in the concept note', async () => {
@@ -451,6 +451,10 @@ test('the quotation of a mark that is there: a copy in the note beside the PDF, 
   assert.equal(s.own.editor.text, own); assert.match(s.idea.editor.text, /First thought\.\n\n> \[!hl\|idea\] `pdf p 1` \[\[paper.*\n> We\n\nMine\. \[\[paper.*\]\]\n+Second/); assert.equal(s.v.highlights.length, 1); assert.equal(s.v.highlights[0].note.path, 'lit/@paper.md');
   s.p.edit(s.v, s.v.highlights[0].id); await rest(5); s.press('2'); await s.settled(); assert.equal(s.v.highlights.length, 1); assert.equal(s.v.highlights[0].found.color, 'important'); // another colour in the store is no second mark
   await back(s); await back(s); assert.equal(s.idea.editor.text, was); assert.equal(s.own.editor.text, own);
+});
+test('what you have marked inside a highlight is in the copy as it stands, and Cmd+Z takes the copy back', async () => {
+  const s = await writing(); await s.mark({ words: '' }); s.own.editor.text = s.own.editor.text.replace('> We', '> **We** \\_'); await s.p.refresh(s.v); const was = s.idea.editor.text; s.p.edit(s.v, s.v.highlights[0].id); await rest(5); s.press('['); s.v.contentEl.querySelector('.pdfr-quote').fire('click'); await s.settled();
+  assert.match(s.idea.editor.text, /\n> \*\*We\*\* \\_\n/); await back(s); assert.equal(s.idea.editor.text, was);
 });
 test('a tag given to a mark or taken from it is given to and taken from its quotation in another note too, and one Cmd+Z takes both back; a quotation keeps its colour', async () => {
   const s = await writing(); await s.mark({ above: true, tags: [{ name: 'autism' }] }); const was = s.idea.editor.text, own = s.own.editor.text, edit = async (): Promise<void> => { s.p.edit(s.v, s.v.highlights[0].id); await rest(5); };

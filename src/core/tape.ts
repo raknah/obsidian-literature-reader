@@ -9,7 +9,7 @@ import type { Spot, TextItem } from './pdf-text.ts';
 /** Start and end in hundredths of a second, and the word with its signs. */
 export type Said = [from: number, to: number, word: string];
 /** What is to be done with a recording that has no transcript yet. */
-export interface Order { /** Your file, on the computer it was added on; without a slash the name of one that lies beside the transcript, put there on a phone. */ path: string; /** The files that follow it, if the recording is in several. */ and?: string[]; /** What they were all called, which the phone does not keep. */ names?: string[]; language: string; /** Whisper, if you chose it; else what is there. */ engine?: 'whisper'; /** Names and terms the speaker uses. */ terms?: string }
+export interface Order { /** Bytes of the sound that was made for it and is about to lie beside it: so an attempt that was cut off just then knows its own file again. */ sound?: number; /** Your file, on the computer it was added on; without a slash the name of one that lies beside the transcript, put there on a phone. */ path: string; /** The files that follow it, if the recording is in several. */ and?: string[]; /** What they were all called, which the phone does not keep. */ names?: string[]; language: string; /** Whisper, if you chose it; else what is there. */ engine?: 'whisper'; /** Names and terms the speaker uses. */ terms?: string }
 /** Whether the path of an order leads to your own file on that computer, and not to one beside the transcript. Windows writes its paths with the other slash. */
 export const elsewhere = (path: string): boolean => /[\\/]/.test(path);
 export interface Tape {

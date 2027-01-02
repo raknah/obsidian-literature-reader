@@ -1,4 +1,4 @@
-/** A note of your as Pandoc is to read it: citations, Obsidian's own signs, and what is missing. The note itself is never changed. */
+/** A note of yours as Pandoc is to read it: citations, Obsidian's own signs, and what is missing. The note itself is never changed. */
 import type { Csl } from './reference.ts';
 
 export interface Around {
@@ -49,11 +49,12 @@ export function prepare(note: string, around: Around): Article {
   const cited = (key: string, more = '', minus = ''): string => `${OPEN}${minus}${at(key)}${more}${CLOSE}`;
 
   let s = fenced(note.replace(/\r\n?/g, '\n').replace(/^---\n(?:[\s\S]*?\n)?---(?:\n|$)/, ''), keep);
-  // What must stay letter for letter: formulas, code, addresses.
-  s = swapped(s, standing(s, /\$\$[\s\S]+?\$\$|(`+)(?!`)[\s\S]*?[^`]\1(?!`)|(\$)(?=\S)(?:\\.|[^$\\\n])*?[^\s\\$]\$(?!\d)|<(?:https?:|mailto:)?[^\s<>]*[@:][^\s<>]*>/g, (b, m) => !m[2] || !/[\\$]/.test(b)), keep);
-  // At the end of a line the space before it goes too.
-  s = s.replace(/[ \t]*%%(?:(?!%%)[\s\S])*%%(?=[ \t]*(?:\n|$))|%%(?:(?!%%)[\s\S])*%%/g, '');
-  s = s.replace(/!\[\[([^\]|\n]+)(?:\|([^\]\n]*))?\]\]/g, (_: string, l: string, say?: string) => picture(l.trim(), (say ?? '').trim()))
+  // What must stay letter for letter: formulas, code, addresses, also those in an HTML tag.
+  s = swapped(s, standing(s, /\$\$[\s\S]+?\$\$|(`+)(?!`)[\s\S]*?[^`]\1(?!`)|(\$)(?=\S)(?:\\.|[^$\\\n])*?[^\s\\$]\$(?!\d)|<(?:https?:|mailto:)?[^\s<>]*[@:][^\s<>]*>|<[a-z][\w-]*(?=[^<>]*:\/\/)(?:\s+[\w:-]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'<>=]+))?)+\s*\/?>/gi, (b, m) => !m[2] || !/[\\$]/.test(b)), keep);
+  // At the end of a line the space before it goes too. One behind a backslash is a sign of the text.
+  s = s.replace(/\\[\s\S]|[ \t]*%%(?:\\[\s\S]|(?!%%)[^\\])*%%(?=[ \t]*(?:\n|$))|%%(?:\\[\s\S]|(?!%%)[^\\])*%%/g, (m) => (m[0] === '\\' ? m : ''));
+  // In a table the bar of a link is written \|.
+  s = s.replace(/!\[\[([^\]|\n]+?)\\?(?:\|([^\]\n]*))?\]\]/g, (_: string, l: string, say?: string) => picture(l.trim(), (say ?? '').trim()))
     .replace(/!\[([^\]\n]*)\]\(<?([^)>\n]+?)>?(?:\s+"[^"\n]*")?\)/g, (m: string, say: string, l: string) => (/^[a-z][a-z\d+.-]+:/i.test(l) ? keep(m) : picture(unescaped(l), say)));
   function picture(l: string, say: string): string {
     const path = around.file(l);
@@ -64,7 +65,7 @@ export function prepare(note: string, around: Around): Article {
   s = s.replace(/\]\((<[^>\n]+>|[^)\s]+)((?:\s+"[^"\n]*")?)\)/g, (m) => `]${keep(m.slice(1))}`);
   s = swapped(s, standing(s, /https?:\/\/[^\s<>)\]]*[^\s<>)\].,;:!?]/g, (b) => !/[\w/]/.test(b)), (u) => keep(`<${u}>`));
   s = quotations(s);
-  s = s.replace(/\[\[([^\]|\n]*)(?:\|([^\]\n]*))?\]\]/g, (_, l: string, say?: string) => linked(l, say));
+  s = s.replace(/\[\[([^\]|\n]*?)\\?(?:\|([^\]\n]*))?\]\]/g, (_, l: string, say?: string) => linked(l, say));
   function linked(l: string, say?: string): string {
     const [path, ...part] = l.split('#'), name = last(path.trim()), key = path && (around.cite(path.trim()) ?? (name.startsWith('@') ? name.slice(1) : null)), pdf = /\.(?:pdf|epub|tape)$/i.test(name);
     if (key) {

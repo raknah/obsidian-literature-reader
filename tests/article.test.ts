@@ -14,7 +14,7 @@ test('your links to literature notes are citations, with the page from the end o
   is('A [[@noel2025common]].', 'A [@noel2025common].');
   is('A [[@mcnamara2022cognitive|p15]].', 'A [@mcnamara2022cognitive, p. 15].');
   is('A [[@eliade1936yoga|Eliade, M. - Yoga, Immortality and Freedom, p47]].', 'A [@eliade1936yoga, p. 47].');
-  is('A [[01 library/literature/@noel2025common#Results|pp. 3-5]].', 'A [@noel2025common, pp. 3-5].');
+  is('A [[archive/literature/@noel2025common#Results|pp. 3-5]].', 'A [@noel2025common, pp. 3-5].');
   is('A [[@eliade1936yoga|p xlv]].', 'A [@eliade1936yoga, p. xlv].');
   is('A [[@eliade1936yoga|chapter 2]].', 'A [@eliade1936yoga, chap. 2].');
 });
@@ -127,4 +127,19 @@ test('suggestions while you write: every word begins a word of the author, the t
   assert.deepEqual(suggested(refs, 'eliade')[0], { key: 'eliade1936yoga', title: 'Yoga: Immortality and Freedom', small: 'Eliade, 2009' });
   assert.equal(suggested([{ id: 'x', type: 'book', title: 'T', author: [{ family: 'A' }, { family: 'B' }] }] as any, 't')[0].small, 'A and B'); assert.equal(suggested([{ id: 'x', type: 'book', title: 'T', author: [{ family: 'A' }, { family: 'B' }, { family: 'C' }], issued: { 'date-parts': [[1]] } }] as any, 't')[0].small, 'A and others, 1');
   assert.equal(suggested(Array.from({ length: 20 }, (_, i) => r(`k${i}`, 'Same', 'A', 1)), 'same').length, 8);
+});
+
+test('in a table the bar of a link has a backslash before it', () => {
+  is('| a | b |\n| --- | --- |\n| [[@noel2025common\\|p 3]] | ![[x.png\\|200]] |\n| [[a/b\\|its alias]] | [[@odd key\\|p 4]] |', '| a | b |\n| --- | --- |\n| [@noel2025common, p. 3] | ![](</v/x.png>){width=200px} |\n| its alias | [@{odd key}, p. 4] |');
+});
+test('an address inside an HTML tag stays in it', () => {
+  for (const s of ['See <a href="https://x.org/a_b">this</a> and on.', '<img src=\'http://x.org/a.png\' width="20">', '<a class="b"\nhref="https://x.org">x</a>']) is(s, s);
+  is('5 < 6, see https://x.org/a', '5 < 6, see <https://x.org/a>');
+  is('a <b, see https://x.org/a [[@noel2025common]]\n\n> c', 'a <b, see <https://x.org/a> [@noel2025common]\n\n> c');
+  is('a <b see https://x.org/a [[@noel2025common]]\n\n> c', 'a <b see <https://x.org/a> [@noel2025common]\n\n> c');
+});
+
+test('a percent sign doubled and escaped is no comment', () => {
+  is('> A \\%% sign.\n\nHis words.\n\n> B \\%% sign.', '> A \\%% sign.\n\nHis words.\n\n> B \\%% sign.');
+  is('A \\%% b %%no \\%% more%% c \\%% d.', 'A \\%% b  c \\%% d.'); is('A \\\\%%no%% b.', 'A \\\\ b.'); is('50\\% A %%no%%\nb', '50\\% A\nb');
 });

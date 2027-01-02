@@ -56,7 +56,7 @@ export class Heads {
     const p = this.app.metadataCache.getFileCache(note)?.frontmatter, w = p ? workOf(p) : null;
     return w && (this.host.library.holds(note.path) || this.pdfOf(note)) ? w : null;
   }
-  /** A video you have shared into the vault, or a note of your that is about one and is not in the library yet. */
+  /** A video you have shared into the vault, or a note of yours that is about one and is not in the library yet. */
   private shared(v: NoteView, note: TFile): Video | null {
     const p = this.app.metadataCache.getFileCache(note)?.frontmatter ?? {};
     return p.id ? null : videoIn(p) ?? videoShared(p, v.editor.getValue().slice(0, 4000));
@@ -170,7 +170,7 @@ export class Heads {
     } catch (e) { console.error('Literature Reader', e); new Notice(`The cover could not be pasted: ${(e as Error).message}`, 10000); }
   }
 
-  /** The properties say the same again, at length. They are folded once, as a click on their heading does; after that it is your. */
+  /** The properties say the same again, at length. They are folded once, as a click on their heading does; after that it is yours. */
   private fold(v: NoteView, note: TFile): void {
     const done = this.host.data.folded ??= [];
     if (done.includes(note.path)) return;

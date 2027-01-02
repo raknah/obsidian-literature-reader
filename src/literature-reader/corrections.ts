@@ -46,7 +46,7 @@ export class Corrections {
     this.app.saveLocalStorage(DEVICE, now);
     return now;
   }
-  /** A step of your, with a name no other has. `after`: the latest you have seen; this one is later, whatever the clocks of your devices say. */
+  /** A step of yours, with a name no other has. `after`: the latest you have seen; this one is later, whatever the clocks of your devices say. */
   step(what: Pick<Step & { fixes: unknown }, 'fixes'> | { undo: string }, has: { of: Of; on?: string }, after = 0): Step {
     const now = this.last = Math.max(Date.now(), this.last + 1);
     return { id: `${this.device()}-${now.toString(36)}`, at: Math.max(now, after + 1), ...has, ...what } as Step;

@@ -1,6 +1,6 @@
 /**
  * The words of macOS: its spelling knows how a word goes on, in over thirty languages, on every Mac and without a program of
- * ours. Only a program of the system reaches it, so `osascript`, which every Mac has, is started when you first corrects something, and
+ * ours. Only a program of the system reaches it, so `osascript`, which every Mac has, is started when you first correct something, and
  * asked at every letter. Nothing leaves the Mac. It ends with Obsidian, and when nothing was asked for some minutes.
  */
 import { Platform } from 'obsidian';

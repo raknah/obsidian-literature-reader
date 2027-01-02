@@ -34,7 +34,7 @@ const shortOf = (title: string): string => { const t = title.trim().replace(/\s+
 const isText = (title: string, sep = ''): boolean => { const w = title.trim().split(/\s+/).pop()!.replace(/\./g, '').toLowerCase(); return !NONE.has(w) && (sep === ':' || !COLON_ONLY.has(w)); };
 
 /**
- * A text and a place in it, at the beginning of what is printed: KubMaTa 1.71–80, Rom 8:31–39, ĪPVV 1.5.14, Aeneid VI.126,
+ * A text and a place in it, at the beginning of what is printed: CanMaTa 1.41–50, Rom 8:31–39, ĪPVV 1.5.14, Aeneid VI.126,
  * Republic 514a, BGB § 242. Null for pages, figures, years and times, and for everything it does not know: then you type.
  * `typed`: you say that it is a reference, so a single number will do: Ps 23.
  */

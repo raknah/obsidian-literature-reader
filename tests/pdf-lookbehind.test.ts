@@ -43,7 +43,7 @@ test('underscores in a quote', () => {
     ["1_2","1_2"],
     ["a_b_c","a_b_c"],
     ["α_β γ_","α_β γ\\_"],
-    ["a\n_b_\nc","a\n\\_b\\_\nc"],
+    ["a\n_b_\nc","a  \n> \\_b\\_  \n> c"],
   ] as const) assert.deepEqual(escape(i as any), want, JSON.stringify(i));
 });
 test('years in a file name', () => {

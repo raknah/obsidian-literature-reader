@@ -11,7 +11,7 @@ import type { Maker } from './make.ts';
 import type { Pairs } from './pair.ts';
 import type { NoteWriter } from './write.ts';
 
-export interface ChapterHost { maker: Maker; writer: NoteWriter; pairs: Pairs; library: Library; /** The literature note of what you read or writes now. */ bookHere(): TFile | null }
+export interface ChapterHost { maker: Maker; writer: NoteWriter; pairs: Pairs; library: Library; /** The literature note of what you read or write now. */ bookHere(): TFile | null }
 type Made = { note: TFile; made: boolean };
 /** What one chapter lacks: concepts whose source is still the literature note, and those its `related` does not name. */
 export interface Lack { chapter: TFile; name: string; source: TFile[]; related: TFile[] }

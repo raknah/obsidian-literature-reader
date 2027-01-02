@@ -1,4 +1,4 @@
-// Literature Reader on other systems than your: the free programs are found where each system installs them, and no text says "this Mac" or "brew" where there is none.
+// Literature Reader on other systems than yours: the free programs are found where each system installs them, and no text says "this Mac" or "brew" where there is none.
 // Windows is played on this computer: the system is passed in, and a file whose name has backslashes stands for a path there. Nothing here has run on a real Windows.
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';

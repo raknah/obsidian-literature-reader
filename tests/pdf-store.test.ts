@@ -50,7 +50,7 @@ test('a heading after the section, and its rule, stay last', () => {
   assert.equal(store(t, at(9)), `Text.\n\n# Highlights\n\n${call(at(5))}\n\n${call(at(9))}\n${tail}`);
   assert.equal(store('# Highlights\n# Next\n', at(1)), `# Highlights\n\n${call(at(1))}\n\n# Next\n`);
 });
-test('the section is found by its name, where you have put it; not in code, and a chapter of that name is your', () => {
+test('the section is found by its name, where you have put it; not in code, and a chapter of that name is yours', () => {
   const t = `# highlights ##\n\n## Part 1\n\n${call(at(5))}\n\n# Mine\n`; assert.equal(store(t, at(9)), `# highlights ##\n\n## Part 1\n\n${call(at(5))}\n\n${call(at(9))}\n\n# Mine\n`);
   assert.equal(storeAt('```text\n# Highlights\n```\n', isPdf, call(at(1)), at(1)).made, true); assert.equal(storeAt('## Highlights\n', isPdf, call(at(1)), at(1)).made, true);
   const code = '# Highlights\n\n```r\n# a comment\n```\n'; assert.equal(store(code, at(1)), `${code}\n${call(at(1))}\n`);
@@ -114,7 +114,7 @@ test('without a chapter it stands above the first one', () => {
   assert.equal(index(`${HEAD}\n## Introduction\n${END}`, ''), `${HEAD}\n${LINE}\n\n## Introduction\n${END}`); assert.equal(index(HEAD + END, ''), `${HEAD}\n${LINE}\n${END}`);
 });
 test('it is in the index already: nothing changes', () => {
-  for (const l of [LINE, '### [[title-analysis]]', '#### [[01 library/Title-Analysis#part|x]]', '## [[title-analysis]]']) assert.equal(index(`${HEAD}\n## Introduction\n\n${l}\n${END}`, 'Yoga'), 'the same', l);
+  for (const l of [LINE, '### [[title-analysis]]', '#### [[archive/Title-Analysis#part|x]]', '## [[title-analysis]]']) assert.equal(index(`${HEAD}\n## Introduction\n\n${l}\n${END}`, 'Yoga'), 'the same', l);
   assert.notEqual(index(`${HEAD}\nSee [[title-analysis]].\n${END}`, 'Yoga'), 'the same'); assert.notEqual(index(`${HEAD}${END}\n## [[title-analysis]]\n`, 'Yoga'), 'the same');
 });
 test('a chapter that is a link is offered by its words and found again', () => {
@@ -158,7 +158,7 @@ test('a chapter you have named without its number is the same chapter; two that 
   const t = `${HEAD}\n## The Systematisation of Yoga\n\n## Notes\n${END}`; for (const c of ['2 The systematisation of yoga', 'Chapter Two: The Systematisation of Yoga', 'II. The systematisation of yoga.']) assert.equal(comment(t, c), t.replace('of Yoga\n', `of Yoga\n\n${SAID}\n`), c);
   const u = `${HEAD}\n## 1 Summary\n\n## 2 Summary\n${END}`; assert.equal(comment(u, '2 Summary'), u.replace('## 2 Summary\n', `## 2 Summary\n\n${SAID}\n`)); assert.match(comment(u, '3 Summary'), /## 2 Summary\n\n## 3 Summary/); assert.match(comment(`${HEAD}\n## Part 1\n${END}`, 'Part 2'), /## Part 2/);
 });
-test('a chapter that has nothing in it goes again; one with a word of your stays', () => {
+test('a chapter that has nothing in it goes again; one with a word of yours stays', () => {
   const t = `${HEAD}\n## One\n\ntext\n\n## Two\n\n## Three\n${END}`; assert.equal(apply(t, emptyChapter(t, 'Two')!), t.replace('## Two\n\n', '')); assert.equal(emptyChapter(t, 'One'), null); assert.equal(emptyChapter(t, 'Four'), null);
   const u = `${HEAD}\n## One\n### [[a]]\n`; assert.equal(emptyChapter(u, 'One'), null);
 });
@@ -187,5 +187,21 @@ test('the heading of a chapter becomes the link to its note, and keeps its numbe
   assert.match(apply(t, linkChapter(t, 'Body', 'Body')!), /\n## \[\[Body\]\]\n/);
 });
 test('the chapter a link in a heading stands for', () => {
-  const h = ['Introduction', 'III • [[conquest|The Conquest]]', '[[01 library/yoga]]']; assert.deepEqual(chapterLinked(h, 'conquest'), { number: 3, title: 'The Conquest' }); assert.deepEqual(chapterLinked(h, 'yoga'), { number: null, title: 'yoga' }); assert.equal(chapterLinked(h, 'other'), null);
+  const h = ['Introduction', 'III • [[conquest|The Conquest]]', '[[archive/yoga]]']; assert.deepEqual(chapterLinked(h, 'conquest'), { number: 3, title: 'The Conquest' }); assert.deepEqual(chapterLinked(h, 'yoga'), { number: null, title: 'yoga' }); assert.equal(chapterLinked(h, 'other'), null);
+});
+
+test('a number word or a single letter that begins a title is no number', () => {
+  const n = (h: string): unknown => { const r = numberedAs(h); return [r.number, r.title]; };
+  for (const t of ['Two Cultures', 'I Am a Strange Loop', 'C Programming', 'One Hundred Years', 'V for Vendetta', 'One-Dimensional Man', 'C-Reactive Protein', '3-D Printing', '18-Century Art', '2.1-Ångström Maps']) assert.deepEqual(n(t), [null, t], t);
+  assert.deepEqual(['Two: Cultures', 'I. Am', 'Two – Cultures', 'V - The Yoga', 'Chapter Two Cultures', 'Part I The Yoga', '2 Cultures', 'II Cultures', '2.1 Cultures', 'X • The End', '3 - D Printing', 'Chapter 3-Dreams', '3-4 Weeks', 'CV Basics'].map(n),
+    [[2, 'Cultures'], [1, 'Am'], [2, 'Cultures'], [5, 'The Yoga'], [2, 'Cultures'], [1, 'The Yoga'], [2, 'Cultures'], [2, 'Cultures'], ['2.1', 'Cultures'], [10, 'The End'], [3, 'D Printing'], [3, 'Dreams'], [3, '4 Weeks'], [105, 'Basics']]);
+});
+test('headings and notes of chapters from before are still those of the same chapter', () => {
+  const t = `${HEAD}\n## Two [[cultures|Cultures]]\n\nMine.\n\n## I [[am-a-strange-loop|Am a Strange Loop]]\n\n## 5. The Yoga\n\n## The Conquest\n\n## 3-[[d-printing|D Printing]]\n${END}`;
+  for (const [name, text, link] of [['Two Cultures', 'Two Cultures', 'cultures'], ['3-D Printing', '3-D Printing', 'd-printing'], ['I Am a Strange Loop', 'I Am a Strange Loop', 'am-a-strange-loop'], ['V The Yoga', '5. The Yoga', null], ['Three The Conquest', 'The Conquest', null]] as const) {
+    assert.deepEqual(chapterHead(t, name), { text, link }, name); assert.equal(comment(t, name).match(/^## /gm)?.length, 5, name);
+    if (link) assert.equal(linkChapter(t, name, link), null);
+  }
+  assert.equal(comment(t, 'Two Cultures'), t.replace('Mine.\n', `Mine.\n\n${SAID}\n`)); assert.deepEqual(chapterLinked(['Two [[cultures|Cultures]]'], 'cultures'), { number: null, title: 'Two Cultures' });
+  const u = `${HEAD}\n## Two Cultures\n${END}`, v = apply(u, linkChapter(u, 'Two Cultures', 'two-cultures')!); assert.equal(v, u.replace('Two Cultures', '[[two-cultures|Two Cultures]]')); assert.equal(chapterHead(v, 'Two Cultures')?.link, 'two-cultures');
 });

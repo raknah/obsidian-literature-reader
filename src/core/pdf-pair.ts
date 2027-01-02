@@ -41,16 +41,16 @@ export function noteWith(ids: string[], notes: NoteRef[]): string | null {
   return notes.find((n) => n.ids.some((i) => keys(i).some((k) => want.has(k))))?.path ?? null;
 }
 
-/** Puts `pdf: "[[link]]"` into the properties and touches nothing else; null if something of your stands there. */
+/** Puts `pdf: "[[link]]"` into the properties and touches nothing else; null if something else of your stands there. */
 export function withPdf(note: string, link: string): Change | null {
   const name = keyFor(link), line = `${name}: ${JSON.stringify(`[[${link}]]`)}`, eol = eolOf(note), lines = linesOf(note), end = propertiesEnd(lines);
   if (end < 0) return { from: 0, to: 0, insert: `---${eol}${line}${eol}---${eol}` };
   for (let i = 1; i < end; i++) {
-    const l = lines[i], m = /^(pdf|epub|tape):\s*(.*?)\s*$/.exec(l.text);
+    const l = lines[i], m = /^(["']?)(pdf|epub|tape)\1:\s*(.*?)\s*$/.exec(l.text);
     if (!m) continue;
-    const empty = /^(?:""|''|null|~|\[\s*\])?$/.test(m[2]);
+    const empty = /^(?:""|''|null|~|\[\s*\])?$/.test(m[3]);
     // An empty line for the other kind says nothing.
-    if (m[1] !== name && empty) continue;
+    if (m[2] !== name && empty) continue;
     // A list or a text may begin on the next line.
     const next = lines.slice(i + 1, end).find((x) => x.text.trim()), more = !!next && /^(?:\s|- |-$)/.test(next.text);
     return !more && empty ? { from: l.from, to: l.from + l.text.length, insert: line } : null;

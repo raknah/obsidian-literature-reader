@@ -98,6 +98,8 @@ export class TapeAudio {
   private looked = 0;
   private original = false;
   private frame = 0;
+  /** When the last picture came. */
+  private drawn = 0;
   private rest = 0;
   /** Where you want to be, while the file is not yet known. */
   private wanted: number | null = null;
@@ -118,6 +120,8 @@ export class TapeAudio {
     el.addEventListener('pause', () => { this.say(); this.tell(); this.doze(); this.place(); });
     el.addEventListener('ended', () => { this.say(); this.tell(); this.onEnd?.(); });
     el.addEventListener('seeked', () => { this.tell(); this.place(); });
+    // No pictures are drawn in a window that is hidden or covered; the file still tells how far it is. Not where the pictures have told it.
+    el.addEventListener('timeupdate', () => { if (this.playing && performance.now() - this.drawn > 200) this.tell(); });
     el.addEventListener('ratechange', () => this.place());
     // The browser sets the speed back when it loads a file.
     el.addEventListener('loadedmetadata', () => { this.pace(); if (this.wanted !== null) { el.currentTime = this.wanted; this.wanted = null; } this.tell(); this.place(); });
@@ -145,7 +149,7 @@ export class TapeAudio {
   private say(): void { if (this.gone) return; const on = this.playing; this.onState?.(on); for (const h of this.more) h.state?.(on); }
   private get win(): Window { return this.el.ownerDocument.defaultView ?? window; }
   private run(): void { this.win.cancelAnimationFrame(this.frame); this.frame = this.win.requestAnimationFrame(() => this.tick()); }
-  private tick(): void { if (!this.playing) return; this.tell(); this.measure(); this.run(); }
+  private tick(): void { if (!this.playing) return; this.drawn = performance.now(); this.tell(); this.measure(); this.run(); }
 
   // ---- the player -------------------------------------------------------------------------------------
 
@@ -179,10 +183,10 @@ export class TapeAudio {
     const m = this.media, Data = (this.win as Window & { MediaMetadata?: typeof MediaMetadata }).MediaMetadata;
     if (m && Data) m.metadata = new Data({ title: this.title });
   }
-  /** The system's buttons are this tape's from now on. */
+  /** The system's buttons are this tape's from now on, and so is the loudspeaker: nobody can hear two at once. */
   private claim(): void {
     if (holder === this) { this.place(); return; }
-    holder = this;
+    holder?.pause(); holder = this;
     this.name();
     this.buttons({
       play: () => void this.play(), pause: () => this.pause(),
@@ -215,7 +219,7 @@ export class TapeAudio {
   set(s: Sound): void { this.sound = { ...s }; this.chain?.set(s); this.pace(); }
   private pace(): void {
     const el = this.el as HTMLAudioElement & { webkitPreservesPitch?: boolean };
-    // The pitch stays your: a voice at double speed is fast, not small.
+    // The pitch stays yours: a voice at double speed is fast, not small.
     el.preservesPitch = true; el.webkitPreservesPitch = true;
     el.defaultPlaybackRate = el.playbackRate = this.sound.speed;
     if (!this.chain) el.volume = Math.min(1, this.sound.volume);

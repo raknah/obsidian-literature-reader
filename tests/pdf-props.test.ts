@@ -41,7 +41,7 @@ test('raw data is told in words and loses its false warning; anything else keeps
   b.row('issued').querySelector('.mod-unknown').setText('{"date-parts":[[2005,2]]}'); t.draw(b.box, 'n.md'); assert.equal(b.value('issued'), 'February 2005'); // you changed it in the source
   b.row('issued').querySelector('.mod-unknown').setText('{"b":1}'); t.draw(b.box, 'n.md'); assert.equal(b.value('issued'), '{"b":1}'); assert.ok(!b.row('issued').hasClass('pdfr-said'));
 });
-test('the citation is one row: a click opens it, for this note; the order stays your', () => {
+test('the citation is one row: a click opens it, for this note; the order stays yours', () => {
   const b = block(BOOK), t = new Tidy(); t.draw(b.box, 'n.md'); assert.deepEqual(b.folded(), ['id', 'issued', 'author', 'isbn']); assert.ok(b.box.hasClass('pdfr-shut')); assert.equal(b.content.children.indexOf(b.more()), b.content.children.indexOf(b.add) - 1);
   assert.equal(b.more().querySelector('span').text, 'id, issued, author and ISBN'); assert.equal(b.more().getAttribute('aria-expanded'), 'false');
   b.more().fire('click'); assert.ok(!b.box.hasClass('pdfr-shut')); assert.equal(b.more().getAttribute('aria-expanded'), 'true'); t.draw(b.box, 'n.md'); assert.ok(!b.box.hasClass('pdfr-shut')); assert.equal(b.content.querySelectorAll('.pdfr-refs').length, 1);

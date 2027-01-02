@@ -151,7 +151,7 @@ export class NoteWriter {
       return { ...written(after, isPdf, text, from, view), after, from };
     });
   }
-  /** A paragraph of your, at your cursor or at the end of your text. Throws if it is not in the note afterwards. */
+  /** A paragraph of yours, at your cursor or at the end of your text. Throws if it is not in the note afterwards. */
   words(note: TFile, text: string): Promise<Put> {
     return this.queue(note, async () => {
       const put = await this.atCursor(note, text);
@@ -159,7 +159,7 @@ export class NoteWriter {
       return put;
     });
   }
-  /** A paragraph of your in the index, wherever your cursor is. `made`: the chapter that was not there before. */
+  /** A paragraph of yours in the index, wherever your cursor is. `made`: the chapter that was not there before. */
   comment(note: TFile, pdf: TFile, place: Place, text: string): Promise<Put & { made?: string }> {
     return this.queue(note, async () => {
       let made: string | undefined;

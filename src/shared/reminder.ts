@@ -173,7 +173,7 @@ interface Hotkey { modifiers: string[]; key: string }
 /** Not part of Obsidian's published interface: read as it is, and nothing is shown if it has gone. */
 type Inside = App & { hotkeyManager?: { getHotkeys?(id: string): Hotkey[] | undefined; getDefaultHotkeys?(id: string): Hotkey[] | undefined }; setting?: { open?(): void; openTabById?(id: string): unknown } };
 
-/** The hotkeys of a command as they are now, your or Obsidian's own. */
+/** The hotkeys of a command as they are now, yours or Obsidian's own. */
 export function hotkeysOf(app: App, command: string): string[] {
   const m = (app as Inside).hotkeyManager;
   const all = m?.getHotkeys?.(command) ?? m?.getDefaultHotkeys?.(command) ?? [];

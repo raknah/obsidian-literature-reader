@@ -31,7 +31,7 @@ async function loaded(data: any) { const s = load(data); (globalThis as any).doc
 
 test('loading settings that were saved writes nothing and leaves them as they are, with a marker an older version put there', async () => {
   const s = await loaded({ laid: 2, files: { k: { page: 3, y: 0 } }, settings: HIS_SETTINGS });
-  assert.equal(s.disk.writes, 0); assert.equal(s.p.prefs().folder, '01 library/literature'); assert.equal(s.p.library.books, '01 library/books');
+  assert.equal(s.disk.writes, 0); assert.equal(s.p.prefs().folder, 'archive/literature'); assert.equal(s.p.library.books, 'archive/books');
   assert.deepEqual(s.p.prefs().kinds.map((k: any) => k.id), ['tag', 'idea', 'concept', 'book', 'entity', 'chapter']);
   await s.p.set({ noteSide: 'left' }); assert.deepEqual(s.disk.now.settings, { ...J(HIS_SETTINGS), noteSide: 'left' }); assert.equal(s.disk.now.files.k.page, 3);
 });
@@ -44,7 +44,7 @@ test('a new user writes nothing at loading and keeps the neutral defaults', asyn
 test('settings that came from another device are taken over, and nothing is written for it', async () => {
   const s = await loaded(null);
   s.disk.now = J({ settings: HIS_SETTINGS, files: { k: { page: 9, y: 0 } } }); await s.p.onExternalSettingsChange(); await rest(5);
-  assert.equal(s.p.prefs().folder, '01 library/literature'); assert.equal(s.p.data.files.k.page, 9); assert.equal(s.disk.writes, 0);
+  assert.equal(s.p.prefs().folder, 'archive/literature'); assert.equal(s.p.data.files.k.page, 9); assert.equal(s.disk.writes, 0);
 });
 
 // ---- the empty values
@@ -131,5 +131,5 @@ test('where the notes of books go: the new folder only for a first installation,
   const a = await loaded(null); assert.equal(a.p.prefs().books, 'References/Books'); await a.p.set({ glow: 3 });
   assert.equal((await loaded(a.disk.now)).p.prefs().books, 'References/Books'); assert.equal(a.disk.now.settings.books, undefined);
   for (const data of [{}, { settings: { folder: 'Papers' } }, { settings: { books: '' } }]) assert.equal((await loaded(data)).p.prefs().books, '');
-  assert.equal((await loaded({ titled: true, settings: HIS_SETTINGS })).p.prefs().books, '01 library/books');
+  assert.equal((await loaded({ titled: true, settings: HIS_SETTINGS })).p.prefs().books, 'archive/books');
 });

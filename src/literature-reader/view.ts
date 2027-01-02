@@ -140,7 +140,7 @@ export class ReaderView extends FileView {
   protected selecting: Selecting | null = null;
   /** Whether a finger selects here now; undefined where nothing is marked by touch. */
   get byTouch(): boolean | undefined { return undefined; }
-  private pen: Pen | null = null;
+  protected pen: Pen | null = null;
   private pick: Picked | null = null;
   /** The passage the pen belongs to. */
   private under: Picked | null = null;
@@ -380,7 +380,7 @@ export class ReaderView extends FileView {
     if (fit === 'page') { this.scroll.scrollTop = this.top(page) - TOP; this.update(); }
     this.host.later();
   }
-  /** Not as large as it would be without any choice of your. */
+  /** Not as large as it would be without any choice of yours. */
   protected resized(): boolean { return this.state.fit !== undefined || (this.host.data.size ?? 1) !== 1; }
   /** First back from the size of this PDF alone, then to letters as large as those of your notes. */
   usual(): void {
@@ -911,6 +911,7 @@ export class ReaderView extends FileView {
     Object.assign(this.state, { file: path, pages: this.doc!.pages, label: l.as ?? (l.sure ? l.text : `pdf p ${page}`) });
   }
 
+  private seen(at: { top: number; bottom: number } | null | undefined): boolean { return !!at && at.bottom >= 0 && at.top <= this.scroll.clientHeight; }
   protected scrolled(): void {
     if (!this.doc) return;
     Object.assign(this.state, this.place());
@@ -919,16 +920,18 @@ export class ReaderView extends FileView {
     if (this.pen) {
       const at = this.under && this.where(this.under);
       if (this.held()) { if (at) this.pen.move(at); }
-      else if (!at || at.bottom < 0 || at.top > this.scroll.clientHeight) { const ends = this.selecting?.ends ?? null; this.unpick(); if (this.selecting) this.selecting.ends = ends; } else this.pen.move(at);
-    }
+      else if (!this.seen(at)) { if (this.selecting?.leave()) return this.host.later(); const ends = this.selecting?.ends ?? null; this.unpick(); if (this.selecting) this.selecting.ends = ends; } else this.pen.move(at!);
+    } else if (this.selecting?.gone && this.seen(this.where(this.selecting.gone))) this.selecting.back();
     this.host.later();
   }
 
   /** Puts the pages near you in place, takes the others away, and draws what is missing, nearest first. */
-  protected update(): void {
+  update(): void {
     const t = this.scroll.scrollTop, h = this.scroll.clientHeight, mid = t + h / 2;
     const off = (i: number): number => { const d = this.dims[i]; return Math.max(0, d.top - mid, mid - d.top - d.h); };
-    const seen = this.dims.map((_, i) => i).filter((i) => off(i) < h * 1.5).sort((a, b) => off(a) - off(b)).slice(0, this.most).map((i) => i + 1);
+    const seen = this.dims.map((_, i) => i).filter((i) => off(i) < h * 1.5).sort((a, b) => off(a) - off(b)).slice(0, this.most).map((i) => i + 1), span = this.selecting?.span();
+    // What you select stands here whole, however long it is: a page that is gone has no words.
+    if (span) for (let n = Math.max(1, span[0]); n <= Math.min(span[1], this.dims.length); n++) if (!seen.includes(n)) seen.push(n);
     for (const [n, p] of this.drawn) if (!seen.includes(n)) { p.drop(); this.drawn.delete(n); }
     for (const n of seen) if (!this.drawn.has(n)) { const p = this.make(n); p.place(this.dims[n - 1]); this.drawn.set(n, p); }
     void this.pump(seen);
@@ -944,6 +947,12 @@ export class ReaderView extends FileView {
     if (c.x !== p.crop.x || c.y !== p.crop.y || c.w !== p.crop.w || c.h !== p.crop.h) this.anchored(() => this.layout());
   }
   private next: number[] = [];
+  /** The page that is being drawn. */
+  private hand: Sheet | null = null;
+  /** Whether the words of a page are still to come. */
+  coming(page: number): boolean { const p = this.shown(page); return !p?.scale || (p === this.hand && !p.words().length); }
+  /** What was selected is let go: only the pages near you stay. */
+  settle(): void { if (this.doc && this.dims.length) this.update(); }
   private async pump(order: number[]): Promise<void> {
     this.next = order;
     if (this.pumping) return;
@@ -954,12 +963,15 @@ export class ReaderView extends FileView {
         if (!p) return;
         this.painting = true;
         this.panel?.hold();
+        this.hand = p;
         await p.draw((ink) => this.inked(p, ink));
+        this.hand = null;
         this.drawHighlights();
+        this.selecting?.drawn();
         this.glowing();
         if (this.search) this.drawHits();
       }
-    } finally { this.pumping = this.painting = false; this.panel?.draw(); }
+    } finally { this.pumping = this.painting = false; this.hand = null; this.panel?.draw(); }
   }
 
   /** Height of a small letter and width of an em in the text of your notes, in pixels. */

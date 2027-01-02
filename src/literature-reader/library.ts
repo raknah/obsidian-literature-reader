@@ -207,7 +207,7 @@ export class Library {
   private isEmpty(path: string): boolean { return this.app.vault.getFileByPath(normalizePath(path))?.stat.size === 0; }
   async folderFor(path: string): Promise<void> { if (path && !await this.there(path)) await this.app.vault.createFolder(path); }
   /** A name nobody has. Corrections may outlive their recording: a new one does not take its name. */
-  async free(base: string, end: string): Promise<string> { for (let n = 1; ; n++) { const p = normalizePath(`${base}${n > 1 ? ` ${n}` : ''}${end}`); if (!await this.there(p) && !(end === '.tape' && (await beside(this.app.vault.adapter, p)).length)) return p; } }
+  async free(base: string, end: string): Promise<string> { for (let n = 1; ; n++) { const p = normalizePath(`${base}${n > 1 ? ` ${n}` : ''}${end}`); if (!await this.there(p) && !(end === '.tape' && (await this.there(p.replace(/\.tape$/, '.m4a')) || (await beside(this.app.vault.adapter, p)).length))) return p; } }
 }
 
 /** One spelling for a path: the Mac's disk ignores case, and may write an accent as a character of its own. */

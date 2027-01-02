@@ -68,7 +68,7 @@ export function toggle(text: string, from: number, to: number, mark: '**' | '*')
     const before = /\**$/.exec(text.slice(0, from))![0].length, after = /^\**/.exec(text.slice(from))![0].length;
     if (before === after && has(before, n)) return { from: from - n, to: from + n, insert: '', select: [from - n, from - n] };
     const m = marked(text, lineOf(text, from), n).find((x) => x.open <= from && from <= x.close);
-    // At the end of what is bold you goe on without it.
+    // At the end of what is bold you go on without it.
     if (m) return m.close === from ? move(m.to) : joined(text, off(m), [from, from]);
     let a = from, b = from;
     while (letter(text.charAt(a - 1))) a--;

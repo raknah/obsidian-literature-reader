@@ -9,7 +9,7 @@ const Reader = (adapter<any>('src/literature-reader/main.ts')).default;
 beforeEach(async () => { await reset(); notices.length = 0; });
 function start(there: Record<string, string> = {}, more: any = {}) {
   const app = vault(there), p = new Reader(app), asked: any[] = [];
-  p.data = {}; p.prefs = () => ({ colors: COLORS, dropRefs: true, noteSide: 'right', opens: 'reader', folder: '01 library/literature', files: 'files/papers', books: 'books', covers: 'files/books', bibliography: '', body: '## Notes', hears: 'apple', ...more }); p.wire(); p.taken = true;
+  p.data = {}; p.prefs = () => ({ colors: COLORS, dropRefs: true, noteSide: 'right', opens: 'reader', folder: 'archive/literature', files: 'files/papers', books: 'books', covers: 'files/books', bibliography: '', body: '## Notes', hears: 'apple', ...more }); p.wire(); p.taken = true;
   app.onPdf = async (v: any) => { v.setWaiting = () => {}; v.state = {}; };
   p.tapes.missing = () => null; p.tapes.start = async (f: any) => { asked.push(f.path); };
   return { app, p, asked, paths: () => [...app.all.keys()].sort() };
@@ -20,12 +20,12 @@ test('a recording gets its note, its file with the order in it, and the two are 
   const s = start(), f = await s.p.adding.addTape('/his/lamps-1.WAV', 'lamps-1.WAV', SAYS);
   await rest(20);
   const md = s.paths().find((x) => x.endsWith('.md'))!, t = s.app.text(md);
-  assert.match(f.path, /^files\/recordings\/winter1998lamps\/winter1998lamps\.tape$/); assert.match(md, /^01 library\/lamps-and-keepers\.md$/);
+  assert.match(f.path, /^files\/recordings\/winter1998lamps\/winter1998lamps\.tape$/); assert.match(md, /^archive\/lamps-and-keepers\.md$/);
   assert.match(t, /\ntape: "\[\[winter1998lamps\.tape\]\]"\n/); assert.match(t, /\n# \[\[winter1998lamps\.tape\|Recording\]\]\n/); assert.match(t, /\[\[Ada Winter\]\]/); assert.match(t, /1998/); assert.match(t, /\[\[lectures\]\]/);
   assert.deepEqual(JSON.parse(s.app.text(f.path)).order, { path: '/his/lamps-1.WAV', language: 'en-US', terms: 'wick' });
   assert.equal(s.p.pairs.noteOf(f).path, md); assert.equal(s.p.pairs.pdfOf(s.app.file(md)).path, f.path); assert.deepEqual(s.asked, [f.path]);
   // It can be cited, though it lies among other notes; those are no references.
-  assert.ok(s.p.library.holds(md)); assert.ok(!s.p.library.holds('01 library/other.md'));
+  assert.ok(s.p.library.holds(md)); assert.ok(!s.p.library.holds('archive/other.md'));
   // The next one begins with the same speaker and terms.
   assert.deepEqual([s.p.data.speaker, s.p.data.terms], ['Ada Winter', 'wick']);
 });
@@ -74,7 +74,7 @@ test('a link becomes a lecture note you can cite, without a file; the same video
   const s = start(), w = s.p.adding.video(V); await rest(5); const f = fields(w);
   assert.deepEqual([f.Title.value, f.Speaker.value, f.Year.value], ['Lamps and Keepers', 'Ada Winter', '1989']); assert.deepEqual(asked, [`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(V.url)}`]);
   w.contentEl.button('Add').fire('click'); await rest(20);
-  const md = s.paths().find((x) => x.endsWith('.md'))!, t = s.app.text(md); assert.equal(md, '01 library/lamps-and-keepers.md');
+  const md = s.paths().find((x) => x.endsWith('.md'))!, t = s.app.text(md); assert.equal(md, 'archive/lamps-and-keepers.md');
   for (const x of [/\[\[Ada Winter\]\]/, /\[\[lectures\]\]/, /\nyear: 1989\n/, /\nsource: "\[\[Old Lamp Tapes\]\]"\n/, /\nid: winter1989lamps\n/]) assert.match(t, x);
   assert.ok(t.includes(V.url)); assert.ok(!/\ntape:/.test(t)); assert.ok(s.p.library.holds(md)); assert.equal(s.paths().length, 1);
   assert.equal(s.p.adding.video(V), null); assert.match(notices.join(), /already/); assert.equal(s.paths().length, 1);
@@ -84,7 +84,7 @@ test('a link becomes a lecture note you can cite, without a file; the same video
 test('a video nobody can see, and no network: it says so, and the note can still be made', async () => {
   for (const [set, why] of [[() => says(401), /private or gone/], [() => says(503), /cannot be reached/], [() => { (obsidian as any).requestUrl = async () => { throw new Error('offline'); }; }, /cannot be reached/]] as [() => void, RegExp][]) {
     set(); const s = start(), w = s.p.adding.video(V); await rest(5); assert.match(w.contentEl.textContent, why);
-    w.contentEl.button('Add').fire('click'); await rest(5); assert.match(w.contentEl.textContent, /needs a title/); fields(w).Title.value = 'Lamps'; w.contentEl.button('Add').fire('click'); await rest(20); assert.ok(s.paths().includes('01 library/lamps.md'));
+    w.contentEl.button('Add').fire('click'); await rest(5); assert.match(w.contentEl.textContent, /needs a title/); fields(w).Title.value = 'Lamps'; w.contentEl.button('Add').fire('click'); await rest(20); assert.ok(s.paths().includes('archive/lamps.md'));
   }
 });
 test('what you have typed is not written over by what YouTube says later', async () => {
@@ -96,7 +96,7 @@ test('a shared note is filled in and keeps what you have in it', async () => {
   assert.deepEqual([fields(w).Title.value, fields(w).Speaker.value], ['Lamps and Keepers', 'Ada Winter']); w.contentEl.button('Add').fire('click'); await rest(20);
   const t = s.app.text(n.path); assert.match(t, /his own thought\n$/); assert.match(t, /mood: "calm"/); assert.match(t, /title: "Lamps and Keepers"/); assert.match(t, /\[\[Ada Winter\]\]/); assert.ok(!/author\(s\).*Old Lamp/.test(t)); assert.match(t, /source: "https/); assert.ok(s.p.library.holds(n.path)); assert.equal(s.paths().length, 1);
 });
-test('an older note of your with its speaker: that name stands, whoever shared the video', async () => {
+test('an older note of yours with its speaker: that name stands, whoever shared the video', async () => {
   const s = start({ 'n/L.md': `---\ntitle: L\nauthor(s):\n  - "[[Cy Moss]]"\nyear: 1977\nurl: ${V.url}\ntype:\n  - "[[videos]]"\n---\n` }), w = s.p.adding.video(V, s.app.file('n/L.md')); await rest(5);
   assert.equal(fields(w).Speaker.value, 'Cy Moss'); w.contentEl.button('Add').fire('click'); await rest(20); const t = s.app.text('n/L.md'); assert.match(t, /\[\[Cy Moss\]\]/); assert.match(t, /\[\[videos\]\]/); assert.match(t, /id: "moss/);
 });
@@ -120,4 +120,19 @@ test('Whisper is offered where it is set up, unticked; names and terms are asked
   terms.value = 'wick'; w.contentEl.button('Add').fire('click'); await rest(20);
   const at = s.paths().find((x: string) => x.endsWith('.tape'))!, { order } = JSON.parse(s.app.text(at)); assert.equal(order.engine, 'whisper'); assert.equal(order.terms, 'wick');
   const plain = start(); plain.p.adding.whereIs = () => '/his/Lamps.mp3'; const v = plain.p.adding.tape(new File(['x'], 'Lamps.mp3')); assert.equal(v.contentEl.querySelector('.pdfr-whisper'), null); assert.equal(fields(v)['Names and terms'], undefined);
+});
+
+test('a new recording never takes the name of a sound that lies there', async () => {
+  const at = 'files/recordings/winter1998lamps/winter1998lamps', s = start({ [`${at}.m4a`]: 'his own' });
+  const f = await s.p.adding.addTape('/x/1.wav', '1.wav', SAYS); await rest(20); assert.equal(f.path, `${at} 2.tape`); assert.equal(s.app.text(`${at}.m4a`), 'his own');
+});
+test('a note that has a recording already: on a phone nothing of the new one stays behind', async (c) => {
+  Object.assign(obsidian.Platform, { isMobile: true, isPhone: true }); c.after(() => Object.assign(obsidian.Platform, { isMobile: false, isPhone: false }));
+  const s = start({ 'n/Talk.md': '---\ntitle: Talk\ntape: later, on paper\n---\nhis own\n' }), memo: any = new File(['sound'], 'Memo.m4a'), before = s.paths(); s.app.fileManager.trashFile = (f: any) => s.app.vault.delete(f);
+  await assert.rejects(s.p.adding.addTape(memo, memo.name, SAYS, s.app.file('n/Talk.md')), /is not empty/); assert.deepEqual(s.paths(), before);
+});
+test('whatever kind of sound comes from the phone, it is noticed', () => {
+  const heard: Record<string, ((f: any) => void)[]> = {}, app = vault({}); const on = app.vault.on; app.vault.on = (t: string, f: any) => { (heard[t] ??= []).push(f); return on?.call(app.vault, t, f); };
+  const p = new Reader(app); p.data = {}; p.wire(); app.workspace.layoutReady = true; let asked = 0; p.tapes.arrived = async () => { asked++; };
+  const kinds = ['tape', 'm4a', 'mp3', 'aifc', 'oga', 'm4v', 'WAV']; for (const k of kinds) for (const f of heard.create) f({ path: `a/b as recorded.${k}` }); assert.equal(asked, kinds.length); for (const f of heard.create) f({ path: 'a/b.md' }); assert.equal(asked, kinds.length);
 });

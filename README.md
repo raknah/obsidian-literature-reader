@@ -51,7 +51,7 @@ Your words are written in Obsidian's own editor, in live preview as in a note, w
 | Key | What it does |
 | --- | --- |
 | `1` to `9` | Mark the selection with that highlight type |
-| `[` or `Tab` | Open the fields *Tags* and *My words* |
+| `[` or `Tab` | Open the fields for tags and your words |
 | `Enter` | In those fields: add the mark |
 | `Cmd+Enter` | Add the mark, with a copy of the passage above your words |
 | `Shift+Enter` | New line in your words |
@@ -86,7 +86,7 @@ A text the author quotes can have a note too. Select the reference and press `S`
 
 The line at the right is the whole document with your marks on it. The page number is the one printed on the page. Links in the text work, with a way back, and the place you stopped at is remembered.
 
-An **EPUB** runs on from chapter to chapter in the font of the app. A passage from it says the printed page, `p 39`, if the book marks its pages, and otherwise the chapter, `ch 3`. Some books carry a list of the printed page numbers in their text, often after the contents; it is not shown. In a dark theme its drawings, charts and equations turn light on dark, and photographs stay as they are.
+An **EPUB** runs on from chapter to chapter in the font of the app. A passage from it says the printed page, `p 39`, if the book marks its pages, and otherwise the chapter, `ch 3`. Some books carry a list of the printed page numbers in their text, often after the contents; it is not shown. In a dark theme its drawings, charts and equations turn light on dark, and photographs are only a little darker.
 
 **Reading options** open with `A` or the button with two letters at the top of the page. Every change shows at once, and your marks stay on their words.
 
@@ -159,7 +159,7 @@ More about recordings is there too, and under [Correcting a transcript](https://
 
 ## On the phone
 
-You can add books and papers. *Start reading* opens a PDF in Obsidian's own viewer, and an EPUB in the reader. **Papers and books are marked on the computer only.** Recordings can be played and marked on the phone too. One you add there is written down when Obsidian is next open on your computer. None of this has been tried on a real phone.
+You can add books and papers. *Start reading* opens a PDF in Obsidian's own viewer, and an EPUB in the reader. **Papers and books are marked on the computer only.** Recordings can be played and marked on the phone too. One you add there is written down when Obsidian is next open on your computer. It is used on one iPhone.
 
 <img src="images/phone.webp" width="300" alt="A chapter of a book on an iPhone, with a sentence that was marked on the computer">
 
@@ -168,7 +168,7 @@ The picture comes from an iPhone simulator, where the buttons at the top and bot
 ## Limits
 
 - **Turn PDF++ off** while this plugin is on. Highlights you made with PDF++ keep working.
-- **Tried only on a Mac, by one person.** Windows, Linux and Android have not been tried. The plugin looks for Tesseract, Pandoc and whisper.cpp where Windows and Linux put them. Pictures may be missing from an article exported on Windows.
+- **Tried only on one Mac and one iPhone, by one person.** Windows, Linux and Android have not been tried. The plugin looks for Tesseract, Pandoc and whisper.cpp where Windows and Linux put them. Pictures may be missing from an article exported on Windows.
 - **Recordings are written down in English only.** Names and rare words are often wrong.
 - **With Obsidian Sync**, turn on *Sync all other types*, or transcripts do not reach your other devices.
 - **No handwriting recognition.** You can still box handwriting as a picture.
@@ -183,7 +183,7 @@ The picture comes from an iPhone simulator, where the buttons at the top and bot
 
 Reading, listening, marking and searching send nothing, except looking up a word (below). There is no account, no telemetry and no server of the author's. PDFs, EPUBs and recordings are never uploaded, and an EPUB loads nothing from the web. Recordings are written down on your computer.
 
-**References.** When you add a PDF that has no note yet, or an EPUB, identifiers from its first twelve pages (DOI, ISBN, arXiv number), and the ISBN an EPUB carries, are sent **without a further press**. The setting *Find the reference of a new file* turns this off. When you search for a work, your search words are sent; at first these may come from the file's name, properties or first page. The services are doi.org and the registry it forwards to, PubMed, Crossref, Open Library (also for covers) and Wikipedia. A web link in a PDF or EPUB opens in your browser when you click it.
+**References.** When you add a PDF that has no note yet, or an EPUB, identifiers from its first twelve pages (DOI, ISBN, arXiv number), and the ISBN an EPUB carries, are sent **without a further press**. The setting *Find the reference of a new file* turns this off. If none of them leads to the work, words of its title and author, from the file's name, properties or first page, stand in a field. They are sent to Open Library and Crossref when you press *Search for these words*. When you search for a work, the words you type are sent; when you run *Find the reference*, the identifiers and, if they lead nowhere, those words. The services are doi.org and the registry it forwards to, PubMed, Crossref, Open Library (also for covers) and Wikipedia. A web link in a PDF or EPUB opens in your browser when you click it.
 
 **YouTube.** When you paste the link of a video, its address is sent to youtube.com, which answers with the title and the channel. The video opens in your browser only when you press the button.
 
@@ -207,13 +207,11 @@ Reading, listening, marking and searching send nothing, except looking up a word
 
 Needs Obsidian 1.16.0 or later.
 
-**By hand**
+1. In Obsidian, open *Settings > Community plugins*. In a new vault, press *Exit Restricted mode* there (in older versions, *Turn on community plugins*).
+2. Press *Browse* and search for **Literature Reader**.
+3. Press *Install*, then *Enable*.
 
-1. Download `main.js`, `manifest.json` and `styles.css` from the [latest release](../../releases/latest).
-2. Put them in `<your vault>/.obsidian/plugins/literature-reader/`.
-3. Restart Obsidian and turn on **Literature Reader** in *Settings > Community plugins*.
-
-**With [BRAT](https://github.com/TfTHacker/obsidian42-brat)**: *Add beta plugin*, then this repository's address. BRAT also installs updates.
+**By hand**: download `main.js`, `manifest.json` and `styles.css` from the [latest release](../../releases/latest) and put them in `<your vault>/.obsidian/plugins/literature-reader/`. The folder `.obsidian` may be hidden; in Finder on a Mac, press `Cmd+Shift+.` to see it. Restart Obsidian and turn on **Literature Reader** in *Settings > Community plugins*.
 
 ## With Custom SRS
 

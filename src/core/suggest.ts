@@ -155,7 +155,7 @@ export function namesOf(titles: readonly string[]): string[] {
   }
   return [...new Set([...whole, ...parts])];
 }
-/** Words of a text of your that have signs or are not in Latin letters, in whichever language: the ones that are hard to type. */
+/** Words of a text of yours that have signs or are not in Latin letters, in whichever language: the ones that are hard to type. */
 export const signed = (text: string): string[] => (/[^\x00-\x7f]/.test(text) ? [...new Set(text.normalize('NFC').match(/\p{L}[\p{L}\p{M}\u200c\u200d'’-]*[\p{L}\p{M}]/gu) ?? [])].filter((w) => fold(w) !== w.toLowerCase() || /[^\p{Script=Latin}\p{M}'’-]/u.test(w)) : []);
-/** A list of your: a word a line; what follows a tab is not read, and neither is a line with #. */
+/** A list of yours: a word a line; what follows a tab is not read, and neither is a line with #. */
 export const listed = (text: string): string[] => text.replace(/^\uFEFF/, '').split(/\r?\n/).flatMap((l) => { const w = l.split('\t')[0].replace(/^\s*[-*]\s+/, '').trim(); return /\p{L}/u.test(w) && !w.startsWith('#') ? [w] : []; });

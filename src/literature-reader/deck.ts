@@ -1,7 +1,7 @@
 /**
  * The tape above its transcript. The voice is ink, the noise a pale edge around it: taking noise away is seen as the edge
  * growing thin. Above the whole tape, below it the time around the needle, then the buttons. The card *Sound* hangs from
- * its button over the transcript, so that the ink stays in sight while you listen and turns.
+ * its button over the transcript, so that the ink stays in sight while you listen and turn.
  *
  * It decides nothing: where you want to go and what you want changed it tells its owner, who moves the tape and keeps the sound.
  */
@@ -158,7 +158,7 @@ export class Deck {
     if (this.card) this.room();
     this.draw();
   }
-  drop(): void { for (const f of this.ends) f(); this.curve?.drop(); this.curve = null; this.o.audio.compare(false); this.el.win.cancelAnimationFrame(this.frame); this.el.remove(); this.card = this.speeds = null; this.size.minute.w = 0; }
+  drop(): void { for (const f of this.ends) f(); this.shut?.(); this.shut = null; this.curve?.drop(); this.curve = null; this.o.audio.compare(false); this.el.win.cancelAnimationFrame(this.frame); this.el.remove(); this.card = this.speeds = null; this.size.minute.w = 0; }
 
   // ---- what the tape tells ------------------------------------------------------------------------------
 

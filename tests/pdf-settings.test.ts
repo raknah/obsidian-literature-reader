@@ -77,6 +77,6 @@ test('the side of the note and the reference numbers are kept with the rest', as
   assert.deepEqual(s.saved.at(-1), { size: 1.1, files: { x: { page: 3, y: 0 } }, settings: { noteSide: 'left', dropRefs: false } }); assert.equal(s.p.prefs().noteSide, 'left'); assert.equal(s.p.prefs().opens, 'reader');
 });
 test('the template of a quoted source is a setting of its own, kept with the rest', async () => {
-  const s = start(); assert.equal(s.p.prefs().quoted, 'useful/templates/note-quoted-source.md'); await s.p.set({ quoted: 'my/other.md' });
+  const s = start(); assert.equal(s.p.prefs().quoted, 'forms/new-quoted-source.md'); await s.p.set({ quoted: 'my/other.md' });
   assert.equal(s.saved.at(-1).settings.quoted, 'my/other.md'); assert.equal(s.p.prefs().quoted, 'my/other.md');
 });

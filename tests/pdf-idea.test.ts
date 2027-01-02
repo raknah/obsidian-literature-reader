@@ -11,7 +11,7 @@ beforeEach(async () => { await reset(); notices.length = 0; obsidian.Platform.is
 
 const TAG = '---\ntype: "[[tags]]"\n---\n', HL = '> [!hl] [[play]]\n> Said so.\n', IDEA = '---\ntitle:\ntype:\n  - "[[ideas]]"\nrelated:\ncreated: <% tp.date.now(\'YYYY-MM-DD\') %>\n---\n\n\n\n---\n\n# References\n';
 function start(files: Record<string, string> = {}, kinds: any = HIS_KINDS) {
-  const app = vault({ 'my/things/play.md': TAG, 'v/talk.md': HL, 'z/other.md': '', 'useful/templates/note-idea.md': IDEA, ...files }), p = new Reader(app);
+  const app = vault({ 'my/things/play.md': TAG, 'v/talk.md': HL, 'z/other.md': '', 'forms/new-idea.md': IDEA, ...files }), p = new Reader(app);
   p.prefs = () => ({ colors: COLORS, noteSide: 'right', opens: 'reader', head: false, passages: true, folder: 'lit', books: 'books', kinds }); p.saveData = async () => {}; p.wire();
   app.workspace.getActiveFile = () => app.active?.view.file ?? null;
   const on = (path: string): any => { const v = app.show(path); app.active = v.leaf; return v; };
@@ -26,21 +26,21 @@ test('New idea from this tag: title only; the idea has its folder, template and 
   assert.equal(s.w().shut, true); assert.equal(s.field('Chapter'), undefined);
   assert.equal(s.w().shouldRestoreSelection, false); // else Obsidian gives the keyboard back to the tag's note, and your next words land there
 
-  assert.match(s.app.text('03 ideas/What is Play.md'), /^title: What is Play\ntype:\n {2}- "\[\[ideas\]\]"\nrelated:\n {2}- "\[\[play\]\]"\ncreated: \d{4}-\d\d-\d\d\n---[\s\S]*# References\n$/m);
+  assert.match(s.app.text('drafts/What is Play.md'), /^title: What is Play\ntype:\n {2}- "\[\[ideas\]\]"\nrelated:\n {2}- "\[\[play\]\]"\ncreated: \d{4}-\d\d-\d\d\n---[\s\S]*# References\n$/m);
   assert.equal(s.app.text('my/things/play.md'), TAG); assert.equal(s.app.text('v/talk.md'), HL); assert.equal(s.app.text('z/other.md'), '');
-  assert.equal(tag.leaf.view.file.path, 'my/things/play.md'); assert.equal(s.app.split.from, tag.leaf); assert.equal(s.app.split.leaf.view.file.path, '03 ideas/What is Play.md'); assert.equal(s.app.active, s.app.split.leaf);
+  assert.equal(tag.leaf.view.file.path, 'my/things/play.md'); assert.equal(s.app.split.from, tag.leaf); assert.equal(s.app.split.leaf.view.file.path, 'drafts/What is Play.md'); assert.equal(s.app.active, s.app.split.leaf);
 });
 test('without a template, in neutral folders', async () => {
   const s = start({ 'Tags/play.md': '' }, DEFAULT_KINDS); s.on('Tags/play.md'); await s.make('Mine');
   assert.match(s.app.text('Ideas/Mine.md'), /^---\ntitle: Mine\ncreated: [\d-]+\nrelated:\n {2}- "\[\[play\]\]"\n---\n$/); assert.equal(notices.length, 0);
 });
 test('a template without related, or one that is not there: the tag is linked all the same', async () => {
-  const s = start({ 'useful/templates/note-idea.md': '---\ntitle:\n---\nBody\n' }); s.on('my/things/play.md'); await s.make('One'); assert.match(s.app.text('03 ideas/One.md'), /related:\n {2}- "\[\[play\]\]"\n---\nBody\n$/);
-  const t = start({}, HIS_KINDS.map((k) => ({ ...k, template: k.id === 'idea' ? 'no/such' : k.template }))); t.on('my/things/play.md'); await t.make('Two'); assert.match(t.app.text('03 ideas/Two.md'), /related:\n {2}- "\[\[play\]\]"/); assert.match(notices.join(), /no\/such/);
+  const s = start({ 'forms/new-idea.md': '---\ntitle:\n---\nBody\n' }); s.on('my/things/play.md'); await s.make('One'); assert.match(s.app.text('drafts/One.md'), /related:\n {2}- "\[\[play\]\]"\n---\nBody\n$/);
+  const t = start({}, HIS_KINDS.map((k) => ({ ...k, template: k.id === 'idea' ? 'no/such' : k.template }))); t.on('my/things/play.md'); await t.make('Two'); assert.match(t.app.text('drafts/Two.md'), /related:\n {2}- "\[\[play\]\]"/); assert.match(notices.join(), /no\/such/);
 });
 test('a template that fills in related itself: it is kept, and you are told that the tag is not linked', async () => {
-  const s = start({ 'useful/templates/note-idea.md': '---\ntitle:\nrelated: "[[home]]"\n---\n' }); s.on('my/things/play.md'); await s.make('One');
-  assert.match(s.app.text('03 ideas/One.md'), /^related: "\[\[home\]\]"$/m); assert.match(notices.join(), /One has no link to play/);
+  const s = start({ 'forms/new-idea.md': '---\ntitle:\nrelated: "[[home]]"\n---\n' }); s.on('my/things/play.md'); await s.make('One');
+  assert.match(s.app.text('drafts/One.md'), /^related: "\[\[home\]\]"$/m); assert.match(notices.join(), /One has no link to play/);
 });
 test('a note with this title or file name: you are told, it opens, nothing is made', async () => {
   const s = start({ 'z/Old Thought.md': 'Mine.\n' }), n = s.app.all.size; s.on('my/things/play.md'); s.p.ideaHere(false); s.field('Title').type('old thought'); assert.match(s.says(), /There is a note already: Old Thought\. It opens\./);

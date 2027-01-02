@@ -70,7 +70,7 @@ function open(app: App, Base: InnerClass, box: HTMLElement, note: () => TFile | 
       const list = (): boolean => !!this.editorSuggest?.isShowingSuggestion?.(), run = (f: () => void) => (): boolean => { if (!list()) f(); return true; };
       const nested = (v: EditorView): boolean => /^\s+(?:[-*+]|\d+[.)])\s/.test(v.state.doc.lineAt(v.state.selection.main.head).text);
       return [...super.buildLocalExtensions(),
-        // Not the highest: what a plugin of your does with a key inside a formula comes first.
+        // Not the highest: what a plugin of yours does with a key inside a formula comes first.
         Prec.high(keymap.of([
           { key: 'Mod-Enter', run: run(() => does.finish(true)) },
           // Shift and Enter is what Enter does in a note: a new line, or the next entry of a list.

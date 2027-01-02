@@ -126,7 +126,7 @@ export function changes(old: Said[], text: string, at: { from: number; to: numbe
     }
     i = p + 1; j = q + 1;
   }
-  // They are laid on one after the other: the word before is one of your already, the one after still stands as it was.
+  // They are laid on one after the other: the word before is one of yours already, the one after still stands as it was.
   const before = (c: number): string => (c ? now[c - 1] : beside[0]), after = (b: number): string => old[b]?.[2].trim() ?? beside[1];
   return runs.flatMap(([a, b, c, d]): Fix[] => {
     if (b - a !== d - c) return [[old[a][0], old[b - 1][1], all(old.slice(a, b)), now.slice(c, d).join(' '), before(c), after(b)]];

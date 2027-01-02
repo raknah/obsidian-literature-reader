@@ -92,20 +92,27 @@ export function addComment(note: string, chapter: string | null, later: string[]
 }
 const NUMBER = /^(?:(?:chapter|part|section|book|lecture)\s+)?(?:\d+(?:\.\d+)*|(?=[ivxlc])c{0,3}(?:xc|xl|l?x{0,3})(?:ix|iv|v?i{0,3})|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?:\s*[.:)–—•·|-]+\s*|\s+)/i;
 const WORDS = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'], ROMAN: Record<string, number> = { i: 1, v: 5, x: 10, l: 50, c: 100 };
+/** Of these only a name before it or a sign behind it makes a number: *Two Cultures* and *I Am a Strange Loop* are titles, and so are *One-Dimensional Man* and *3-D Printing*. */
+const LOOSE = /^(?:[ivxlc]|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?:\s+|-)$/i;
+/** The number a heading begins with, as it is written. `loose`: the rule from before 2027-01-02, by which those were numbers too. */
+function lead(heading: string, loose = false): string { const m = NUMBER.exec(heading)?.[0] ?? ''; return !loose && (LOOSE.test(m) || (/^\d[\d.]*-$/.test(m) && /^\p{L}/u.test(heading.slice(m.length)))) ? '' : m; }
 /** A heading without its number, and the number: 3 for `III • The Conquest`, `3. The Conquest` or `Chapter Three: The Conquest`. */
-export function numberedAs(heading: string): { number: string | number | null; title: string } {
-  const m = NUMBER.exec(heading), rest = m ? heading.slice(m[0].length).trim() : '';
-  if (!m || !rest) return { number: null, title: heading.trim() };
-  const said = m[0].replace(/^(?:chapter|part|section|book|lecture)\s+/i, '').replace(/[\s.:)–—•·|-]+$/, '').toLowerCase(), word = WORDS.indexOf(said) + 1;
+export function numberedAs(heading: string, loose = false): { number: string | number | null; title: string } {
+  const m = lead(heading, loose), rest = m && heading.slice(m.length).trim();
+  if (!rest) return { number: null, title: heading.trim() };
+  const said = m.replace(/^(?:chapter|part|section|book|lecture)\s+/i, '').replace(/[\s.:)–—•·|-]+$/, '').toLowerCase(), word = WORDS.indexOf(said) + 1;
   if (word || /^\d+$/.test(said)) return { number: word || Number(said), title: rest };
   if (/^\d/.test(said)) return { number: said, title: rest };
   return { number: [...said].map((c) => ROMAN[c]).reduce((n, v, i, all) => n + (v < (all[i + 1] ?? 0) ? -v : v), 0), title: rest };
 }
-/** The heading of a chapter: of this name, else the only one that differs just in how its number is written, or where one of the two has none. */
+/** The heading of a chapter: of this name, else the only one that differs just in how its number is written, or where one of the two has none. What stood in the index by the loose rule is still found by it. */
 function chapterOf(all: Heading[], name: string): Heading | undefined {
-  const mine = all.filter((h) => h.level === 2), bare = (s: string): string => s.replace(NUMBER, '').replace(/[\s.:]+$/, ''), number = (s: string): string | number | null => numberedAs(s).number;
-  const alike = mine.filter((h) => (number(h.text) === null || number(name) === null || number(h.text) === number(name)) && sameName(bare(h.text), bare(name)));
-  return mine.find((h) => sameName(h.text, name)) ?? (alike.length === 1 ? alike[0] : undefined);
+  const mine = all.filter((h) => h.level === 2), alike = (loose: boolean): Heading[] => {
+    const bare = (s: string): string => s.slice(lead(s, loose).length).replace(/[\s.:]+$/, ''), number = (s: string): string | number | null => numberedAs(s, loose).number;
+    return mine.filter((h) => (number(h.text) === null || number(name) === null || number(h.text) === number(name)) && sameName(bare(h.text), bare(name)));
+  };
+  const same = mine.find((h) => sameName(h.text, name)), now = same ? [same] : alike(false), one = now.length ? now : alike(true);
+  return one.length === 1 ? one[0] : undefined;
 }
 /** The chapter whose heading links to the note of this name, by the headings of the note as they are written. Its title is what the link shows, or what the heading says. */
 export function chapterLinked(heads: string[], file: string): { number: string | number | null; title: string } | null {
@@ -140,7 +147,7 @@ function under(note: string, name: string, line: string, later: string[], level:
   let at = next ? next.at - 1 : end;
   const up = (): void => { while (at > Math.max(props, 0) && isBlank(lines[at])) at--; };
   up();
-  // A rule of your before the next chapter stays before it.
+  // A rule of yours before the next chapter stays before it.
   if (next && RULE.test(lines[at].text) && at > props && isBlank(lines[at - 1])) { at--; up(); }
   const put = name && !own ? `## ${name}${line && `${eol}${eol}${line}`}` : line, first = isBlank(lines[at]) || at < 0;
   if (first) return { from: 0, to: 0, insert: put + eol + (note.trim() ? eol : '') };

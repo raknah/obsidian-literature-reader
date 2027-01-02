@@ -6,6 +6,8 @@ export interface Capture {
   color: string; label: string; concepts: string[]; links: PdfLink[]; quote: string; picture?: string;
   /** Paragraphs of `quote`, counted from 0, that the author quotes: they stand one step further in. */
   quoted?: number[];
+  /** Of one that stands in a note: its lines there without the rule, your own marks in them too. A copy is made of these, as long as they say what the rest here does. */
+  body?: string;
 }
 /** One found in a note, from its first to after its last character. */
 export interface Found extends Capture { from: number; to: number }
@@ -15,15 +17,17 @@ export type IsPdf = (linkpath: string) => boolean;
 
 export function writeCallout(c: Capture): string {
   const head = [`> [!hl${c.color ? `|${c.color}` : ''}] \`${c.label}\``, ...c.concepts.map((x) => `[[${x}]]`), ...c.links.map((l) => `[[${formatLink(l)}|↗]]`)].join(' ');
-  const body = c.picture ? [`> ![[${c.picture}]]`] : c.quote.split(/\n{2,}/).map((p, i) => `${c.quoted?.includes(i) ? '> > ' : '> '}${escape(p)}`);
+  if (c.body && same(c, bodyOf(c.body))) return [head, ...c.body.split('\n').map((l) => (l.trim() ? `> ${l}` : '>'))].join('\n');
+  // A line of verse ends in two spaces: Markdown shows the next one below it, whatever Obsidian is set to do with line ends.
+  const body = c.picture ? [`> ![[${c.picture}]]`] : c.quote.split(/\n{2,}/).map((p, i) => p.split('\n').map((l) => `${c.quoted?.includes(i) ? '> > ' : '> '}${escape(l)}`).join('  \n'));
   return [head, body.join('\n>\n')].join('\n');
 }
 
-/** Nothing in a quote may be read as formatting, a link, a tag or a formula. */
+/** One line. Nothing in a quote may be read as formatting, a link, a tag or a formula. */
 function escape(s: string): string {
   return s.replace(/\\/g, '\\\\').replace(/[*`$]/g, '\\$&').replace(/~~|==|%%/g, '\\$&').replace(/\[\[/g, '\\[\\[').replace(/\](?=\()/g, '\\]')
     .replace(/_/g, (u, i: number, all: string) => (/[\p{L}\p{N}_]/u.test([...all.slice(Math.max(0, i - 2), i)].pop() ?? '') && /^[\p{L}\p{N}_]/u.test(all.slice(i + 1, i + 3)) ? u : '\\_')).replace(/<(?=[A-Za-z/!])/g, '\\<').replace(/(^|\s)#(?=[^\s#\d]|\d+[^\s\d.,;:)])/g, '$1\\#').replace(/ \^(?=[\w-]+$)/, ' \\^')
-    .replace(/^(\d+)([.)])(?= |$)/, '$1\\$2').replace(/^([-+>]|#+(?= ))/, '\\$1');
+    .replace(/^(\d+)([.)])(?= |$)/, '$1\\$2').replace(/^([-+>]|#+(?= )|=(?=\s*$))/, '\\$1');
 }
 
 const HEAD = /^( {0,3}> ?)\[!hl(?:\|([^\]]*))?\]([+-]?)/i;
@@ -32,6 +36,12 @@ const LINK = /!?\[\[([^\][]+?)\]\]/g;
 const tagsIn = (head: string): { name: string; from: number; to: number }[] =>
   [...head.matchAll(LINK)].map((l) => ({ name: l[1].split('|')[0], from: l.index, to: l.index + l[0].length })).filter((t) => !/\.(?:pdf|epub|tape)(#|$)/i.test(t.name));
 
+/** What the lines of one say. */
+export function bodyOf(body: string): Pick<Capture, 'quote' | 'quoted' | 'picture'> {
+  const picture = /!\[\[([^\][|]+)/.exec(body)?.[1];
+  return { ...unquote(body.split('\n')), ...(picture ? { picture } : {}) };
+}
+const same = (...of: Pick<Capture, 'quote' | 'quoted' | 'picture'>[]): boolean => new Set(of.map((x) => JSON.stringify([x.quote, x.quoted ?? [], x.picture]))).size === 1;
 /** The body without its rule, and which paragraphs stand a step further in. Read as Markdown shows it: a line that follows such a paragraph without a gap belongs to it. */
 function unquote(body: string[]): { quote: string; quoted?: number[] } {
   const out: string[] = [], quoted: number[] = [];
@@ -40,10 +50,10 @@ function unquote(body: string[]): { quote: string; quoted?: number[] } {
     if (!l.replace(/^ {0,3}>/, '').trim()) { out.push(''); gap = true; continue; }
     const m = /^ {0,3}> ?(.*)$/.exec(l);
     if (gap || (m && !inner)) { if (!gap) out.push(''); n++; inner = !!m; if (inner) quoted.push(n); }
-    out.push(m ? m[1] : l);
+    out.push((m ? m[1] : l).trimEnd());
     gap = false;
   }
-  return { quote: out.join('\n').replace(/\\([^\w\s])/g, '$1').trim(), ...(quoted.length ? { quoted } : {}) };
+  return { quote: out.join('\n').replace(/\\([^A-Za-z0-9\s])/g, '$1').trim(), ...(quoted.length ? { quoted } : {}) };
 }
 
 /** The highlights the reader marks: those with a link that leads to the PDF. */
@@ -60,8 +70,8 @@ export function findPassages(note: string): Found[] {
     while (j + 1 < lines.length && /^ {0,3}>/.test(lines[j + 1].text) && !HEAD.test(lines[j + 1].text)) j++;
     const links: PdfLink[] = [];
     for (const l of lines[i].text.matchAll(LINK)) { const p = parseLink(l[1]); if (p) links.push(p); }
-    const body = lines.slice(i + 1, j + 1).map((l) => l.text.replace(/^ {0,3}> ?/, '')), picture = /!\[\[([^\][|]+)/.exec(body.join('\n'))?.[1];
-    out.push({ from: lines[i].from, to: lines[j].to, color: m[2]?.trim() ?? '', label: /`([^`]*)`/.exec(lines[i].text)?.[1] ?? '', concepts: tagsIn(lines[i].text).map((t) => t.name), links, ...unquote(body), ...(picture ? { picture } : {}) });
+    const body = lines.slice(i + 1, j + 1).map((l) => l.text.replace(/^ {0,3}> ?/, '')).join('\n');
+    out.push({ from: lines[i].from, to: lines[j].to, color: m[2]?.trim() ?? '', label: /`([^`]*)`/.exec(lines[i].text)?.[1] ?? '', concepts: tagsIn(lines[i].text).map((t) => t.name), links, body, ...bodyOf(body) });
     i = j;
   }
   return out;

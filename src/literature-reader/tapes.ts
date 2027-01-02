@@ -4,7 +4,7 @@
  */
 import { FileSystemAdapter, normalizePath, Platform, type App, type TFile } from 'obsidian';
 import { Corrections, Drafts } from './corrections.ts';
-import { elsewhere, readTape, type Order, type Tape } from '../core/tape.ts';
+import { elsewhere, ordered, readTape, type Order, type Tape } from '../core/tape.ts';
 import { systemHere } from '../shared/device.ts';
 import { files, paths, programs, system } from '../shared/node.ts';
 import { find, home, make, type Tools } from './tape-tools.ts';
@@ -16,6 +16,10 @@ export type Engine = 'apple' | 'whisper';
 /** How the Mac's own program is got: the plugin never downloads or installs one. The line is for Terminal; the page says what it is. */
 export const HELPER_LINE = 'curl -fsSL https://raw.githubusercontent.com/raknah/literature-reader-recordings/main/install.sh | sh';
 export const HELPER_PAGE = 'https://github.com/raknah/literature-reader-recordings#readme';
+
+/** Milliseconds: what has lain untouched so long in the folder for passing things is no work that goes on. */
+const STALE = 2 * 24 * 3600 * 1000;
+const folderOf = (path: string): string => path.slice(0, path.lastIndexOf('/') + 1);
 
 const DOING: Record<string, string> = { reading: 'Reading the recording', transcribing: 'Writing down what is said', listening: 'Writing down what is said', cleaning: 'Taking the noise out', packing: 'Putting it together' };
 
@@ -89,10 +93,49 @@ export class Tapes {
   async moved(file: TFile, old: string): Promise<void> {
     const words = this.corrections.moved(file, old);
     words.catch(() => {}); // it is awaited below
+    const his = this.along(file, old);
+    his.catch(() => {});
     const a = this.app.vault.adapter, from = this.beside(old), to = this.beside(file.path), w = this.going.get(old), why = this.failed.get(old);
     if (w) { this.going.delete(old); this.going.set(file.path, w); }
     if (why) { this.failed.delete(old); this.failed.set(file.path, why); }
-    try { if (from !== to && await a.exists(from) && !await a.exists(to)) await a.rename(from, to); } finally { await words; }
+    try { if (from !== to && await a.exists(from) && !await a.exists(to)) await a.rename(from, to); } finally { await words; await his; }
+  }
+  /** What you added on a phone goes too, while its transcript is still to be made; never over another: then it gets a number, and the order says so. */
+  private async along(file: TFile, old: string): Promise<void> {
+    const from = folderOf(old), to = folderOf(file.path), a = this.app.vault.adapter;
+    if (from === to) return;
+    let tape: Tape;
+    try { tape = readTape(await this.app.vault.read(file)); } catch { return; }
+    const { order } = tape, all: string[] = [];
+    if (!order || elsewhere(order.path)) return;
+    for (const name of filesOf(order)) {
+      let as = name;
+      if (await a.exists(normalizePath(from + name))) {
+        for (let n = 2; await a.exists(normalizePath(to + as)); n++) as = name.replace(/(?:\.\w+)?$/, (end) => ` ${n}${end}`);
+        await a.rename(normalizePath(from + name), normalizePath(to + as));
+      }
+      all.push(as);
+    }
+    if (all.join('/') !== filesOf(order).join('/')) await this.app.vault.modify(file, ordered(tape.source, { ...order, path: all[0], ...(all.length > 1 ? { and: all.slice(1) } : {}) }));
+  }
+  /** You have deleted the transcript, or a folder it lies in: nothing is to come back from work that goes on. */
+  deleted(path: string): void {
+    for (const at of [...this.going.keys(), ...this.failed.keys()]) if (at === path || at.startsWith(`${path}/`)) { this.going.get(at)?.stop(); this.failed.delete(at); }
+  }
+  /** What Obsidian left behind when it ended during the work: gigabytes, in a long recording. Only folders this plugin made for this user. */
+  async tidy(): Promise<void> {
+    if (!Platform.isDesktop) return;
+    const fs = files().promises, { join } = paths(), at = system().tmpdir();
+    for (const name of await fs.readdir(at).catch(() => [])) {
+      if (!/^literature-reader-[A-Za-z0-9]{6}$/.test(name)) continue;
+      try {
+        const dir = join(at, name), is = await fs.lstat(dir);
+        // Windows counts no users here, and gives each a folder of their own.
+        if (!is.isDirectory() || (!Platform.isWin && is.uid !== system().userInfo().uid)) continue;
+        const last = await Promise.all((await fs.readdir(dir)).map(async (f) => (await fs.lstat(join(dir, f))).mtimeMs));
+        if (Math.max(is.mtimeMs, ...last) < Date.now() - STALE) await fs.rm(dir, { recursive: true, force: true });
+      } catch (e) { console.warn('Literature Reader', e); }
+    }
   }
 
   /** Where your recording is: on this Mac, or beside the transcript. */
@@ -137,22 +180,32 @@ export class Tapes {
     if (!order) return;
     const his = filesOf(order).map((p) => this.source(file, p)), gone = his.find((p) => !files().existsSync(p));
     if (gone) throw new Error(`${gone} is not there any more. Put the recording back, or add it again.`);
+    this.room(file, order);
     const dir = files().mkdtempSync(paths().join(system().tmpdir(), 'literature-reader-')), out = paths().join(dir, 'tape');
     try {
       const made = this.helper() ? await this.help(his, out, tape.source, order, w) : await this.without(his, out, dir, tape.source, order, w);
       // By the names you know them by.
       made.parts?.forEach((p, i) => { p[1] = order.names?.[i] ?? p[1]; });
       // The sound first: a transcript without an order says that both are there. Whole or not at all, under another name until then.
-      const to = this.beside(file.path), near = `${a.getBasePath()}/${to}`;
+      if (this.going.get(file.path) !== w || !await a.exists(file.path)) throw new Error('Stopped.');
+      // Asked again: it has taken hours. The order says first which sound is its own, in case all ends between the sound and the transcript.
+      const near = this.room(file, order), now = readTape(await this.app.vault.read(file)).order ?? order;
+      await this.app.vault.modify(file, ordered(tape.source, { ...now, sound: files().statSync(`${out}.m4a`).size }));
       files().copyFileSync(`${out}.m4a`, `${near}.part`); files().renameSync(`${near}.part`, near);
       await this.app.vault.modify(file, `${JSON.stringify(made satisfies Tape)}\n`);
     } finally { files().rmSync(dir, { recursive: true, force: true }); }
+  }
+  /** Where the sound goes. What lies there is yours, unless an earlier attempt at this recording put it there: it is never written over. */
+  private room(file: TFile, order: Order): string {
+    const to = this.beside(file.path), near = `${(this.app.vault.adapter as FileSystemAdapter).getBasePath()}/${to}`;
+    if (files().existsSync(near) && files().statSync(near).size !== order.sound) throw new Error(`${to} is in the way: the sound of this recording belongs there, and a file of yours is never replaced. Move it or give it another name, then try again.`);
+    return near;
   }
   /** By the Mac's own program. */
   private async help(his: string[], out: string, source: string, order: Order, w: Work): Promise<Tape> {
     const t = this.tools(), whisper = order.engine === 'whisper';
     if (whisper && !(t.whisper && t.model)) throw new Error('Whisper was chosen for this recording and is not on this Mac. Settings > Literature Reader > Recordings says how to get it.');
-    await this.run(['make', his[0], out, ...his.slice(1).flatMap((p) => ['--and', p]), '--language', order.language, '--name', source, '--engine', whisper ? 'whisper' : 'apple', ...(whisper ? ['--model', t.model!, ...(order.terms ? ['--terms', order.terms] : [])] : [])], w);
+    await this.run(['make', his[0], out, ...his.slice(1).flatMap((p) => ['--and', p]), '--language', order.language, '--name', source, '--engine', whisper ? 'whisper' : 'apple', ...(whisper ? ['--model', t.model!, ...(order.terms ? ['--terms', order.terms] : [])] : [])], w, whisper ? { READER_TAPE_WHISPER: t.whisper! } : {});
     return readTape(files().readFileSync(`${out}.json`, 'utf8'));
   }
   /** By the free programs. */
@@ -164,9 +217,10 @@ export class Tapes {
     return make(this.tools(), his, out, dir, source, order, { at: (part, doing) => this.at(w, part, doing), hold: (f) => { end = f; }, stopped: () => off });
   }
   private at(w: Work, part: number, doing: string): void { w.part = Math.max(w.part, Math.min(1, part)); w.doing = DOING[doing] ?? w.doing; this.tell([...this.going].find(([, x]) => x === w)?.[0] ?? ''); }
-  private run(args: string[], w: Work): Promise<void> {
+  /** `more`: what it is told beside its arguments; an older one does not listen to that. */
+  private run(args: string[], w: Work, more: Record<string, string> = {}): Promise<void> {
     return new Promise((done, fail) => {
-      const p = programs().spawn(this.program(), args, { stdio: ['ignore', 'pipe', 'pipe'], env: { HOME: system().homedir(), TMPDIR: system().tmpdir(), PATH: '/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin' } }), stop = w.stop;
+      const p = programs().spawn(this.program(), args, { stdio: ['ignore', 'pipe', 'pipe'], env: { HOME: system().homedir(), TMPDIR: system().tmpdir(), PATH: '/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin', ...more } }), stop = w.stop;
       let rest = '', why = '', said = '', over = false;
       w.since = Date.now();
       w.stop = () => { p.kill('SIGTERM'); stop(); };

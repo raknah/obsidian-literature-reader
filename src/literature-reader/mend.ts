@@ -60,7 +60,7 @@ export class Mend {
     el.addEventListener('mousedown', (e) => { if (e.target !== t) e.preventDefault(); });
     t.addEventListener('input', () => { if (this.putting) return; if (/[\n\r]/.test(t.value)) { const at = t.selectionStart; t.value = t.value.replace(/[\n\r]/g, ' '); t.setSelectionRange(at, at); } this.types(); this.grow(); this.suggest(); });
     t.addEventListener('keydown', (e) => this.key(e));
-    // You goe elsewhere: what you typed stays. Another window in front is not elsewhere.
+    // You go elsewhere: what you typed stays. Another window in front is not elsewhere.
     t.addEventListener('blur', () => { if (this.open && t.ownerDocument.activeElement !== t) this.leave(true); });
     this.grow();
     t.focus({ preventScroll: true }); t.setSelectionRange(o.at.from, o.at.to);
@@ -137,7 +137,7 @@ export class Mend {
   /** Kept, if anything is different. */
   finish(left = false): void { if (this.shut()) this.o.done(this.text, left); }
   cancel(left = false): void { if (this.shut()) this.o.cancel(left); }
-  /** You goe elsewhere, or the page does: kept, like a press on *Done*. What is still there from before, and you have not touched, is not your word yet. */
+  /** You go elsewhere, or the page does: kept, like a press on *Done*. What is still there from before, and you have not touched, is not your word yet. */
   leave(left = false): void { if (this.o.typed !== undefined && !this.touched) this.cancel(left); else this.finish(left); }
   private shut(): boolean {
     if (!this.open) return false;

@@ -216,13 +216,13 @@ export class ReaderSettings extends PluginSettingTab {
     }), k === 'bibliography' ? {} : { aliases: [`Folder of ${name.toLowerCase()}`] });
     return group('References', [
       about('Applies to what you add from now on. What is there stays where it is.'),
-      row('Find the reference of a new file', 'Sends the DOI, ISBN or arXiv number in it to the catalogues as soon as you add it. Off: nothing is sent before you search. Never the file.', (s) => s.addToggle((t) => t.setValue(now.findRefs).onChange((findRefs) => void p.set({ findRefs })))),
+      row('Find the reference of a new file', 'Sends the DOI, ISBN or arXiv number in it to the catalogues as soon as you add it. Words of its title are sent only when you press the search. Off: nothing is sent before you search. Never the file.', (s) => s.addToggle((t) => t.setValue(now.findRefs).onChange((findRefs) => void p.set({ findRefs })))),
       place('Literature notes', 'Named by their key, like @winter1993.', 'folder'),
       place('Books', 'Named by their title; the key is an alias, so they are cited like papers. Empty: with the literature notes, by key.', 'books'),
       place('PDFs', 'Each in a folder of its own.', 'files'),
       place('Covers and book files', 'The cover of each book, and its PDF or EPUB in a folder of its own.', 'covers'),
       place('Recordings', 'The sound of each recording and its transcript, in a folder of its own. Empty: a folder recordings beside that of the PDFs.', 'recordings'),
-      place('Notes of recordings', 'Named by their title. Empty: the folder that holds the one of the literature notes.', 'lectures'),
+      place('Notes of recordings', 'Named by their title. Empty: the folder that holds the one of the literature notes, or that folder itself if it is at the top of the vault.', 'lectures'),
       place('Bibliography', 'Kept up to date from your notes, for Reference List and pandoc. Empty: no file.', 'bibliography'),
       row('A new note begins with', 'Below its properties. Books begin empty.', (s) => s.addTextArea((t) => { t.setValue(now.body); t.inputEl.rows = 7; t.inputEl.addClass('pdfr-path'); t.inputEl.addEventListener('change', () => { void p.set({ body: t.getValue() }); }); })),
     ]);

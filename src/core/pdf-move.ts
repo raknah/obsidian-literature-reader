@@ -1,8 +1,8 @@
 /** Your comments into another note, and the quotation above a comment. Everything here gives changes; nothing is written. */
 import { findPassages, type Change } from './pdf-callout.ts';
 import { parseLink, samePlace, type PdfLink } from './pdf-link.ts';
-import { eolOf, fences, isBlank, linesOf, propertiesEnd, type Line } from './pdf-lines.ts';
-import { HEADING, ITEM } from './pdf-place.ts';
+import { eolOf, fences, isBlank, joined, linesOf, propertiesEnd, type Line } from './pdf-lines.ts';
+import { HEADING, ITEM, overCode } from './pdf-place.ts';
 
 const LINK = /\[\[([^\][]+?)\]\]/g;
 /** A page number at the end of a comment: `label` is what it says, `link` the passage. */
@@ -13,12 +13,13 @@ export const refsIn = (text: string, at = 0): Ref[] => [...text.matchAll(LINK)].
   return link && (link.range || link.rect) && label && label !== '↗' ? [{ from: at + m.index, to: at + m.index + m[0].length, link, label }] : [];
 });
 
-/** First and last line of the paragraph or list item a line is in; null for an empty line, a heading, the properties or code. */
+/** First and last line of the paragraph or list item a line is in, with code its reference stands under; null for an empty line, a heading, the properties or code. */
 function block(lines: Line[], i: number): [number, number] | null {
   const props = propertiesEnd(lines), closed = fences(lines, props + 1), out = (k: number): boolean => k <= props || !lines[k] || isBlank(lines[k]) || HEADING.test(lines[k].text) || closed.some(([a, b]) => k >= a && k <= b);
-  if (out(i)) return null;
-  let a = i, b = i;
-  while (!ITEM.test(lines[a].text) && !out(a - 1)) a--;
+  const [a0, b0] = overCode(lines, closed, (k) => !out(k)).find((o) => i >= o[0] && i <= o[1]) ?? [i, i];
+  if (a0 === b0 && out(i)) return null;
+  let a = a0, b = b0;
+  while (a0 === b0 && !ITEM.test(lines[a].text) && !out(a - 1)) a--;
   while (!out(b + 1) && !ITEM.test(lines[b + 1].text)) b++;
   return [a, b];
 }
@@ -40,7 +41,7 @@ export function take(note: string, a: number, b: number): { from: number; to: nu
   // Only the page number was left out: it belongs to the comment.
   if (refs.length && !rest.replace(LINK, '').replace(/[\s.,;]/g, '')) return { from, to: to + rest.length, text: note.slice(from, to + rest.length) };
   const text = note.slice(from, to);
-  return { from, to, text: refs.length && !refsIn(text.slice(text.lastIndexOf('\n') + 1)).length ? `${text} ${rest.slice(refs[0].from, refs[0].to)}` : text };
+  return { from, to, text: refs.length && !refsIn(text.slice(text.lastIndexOf('\n') + 1)).length ? joined(text, rest.slice(refs[0].from, refs[0].to)) : text };
 }
 
 /** The number at the cursor, or the last one of its paragraph. */
@@ -80,10 +81,10 @@ export function chapterOver(note: string, at: number): string | null {
   return null;
 }
 
-/** A quotation as it is shown: without the tags, the line of related notes and the block's name that you put at its end. */
+/** A quotation as it is shown, or its lines as they stand in a note: without the tags, the line of related notes and the block's name that you put at its end. */
 export function plainEnd(quote: string): string {
   for (let s = quote.trimEnd(); ;) {
-    const next = s.replace(/(?:^|\s)#(?=[\p{L}\p{N}_/-]*[^\p{N}\s#.])[\p{L}\p{M}\p{N}_/-]+[.,;]?$/u, '').replace(/(?:^|\n)[ \t]*related:(?:[\s,|·]*\[\[[^\][]+\]\])+[\s,|.]*$/i, '').replace(/ \^[\w-]+$/, '').trimEnd();
+    const next = s.replace(/(?:^|\s)#(?=[\p{L}\p{N}_/-]*[^\p{N}\s#.])[\p{L}\p{M}\p{N}_/-]+[.,;]?$/u, '').replace(/(?:^|\n)[ \t>]*related:(?:[\s,|·]*\[\[[^\][]+\]\])+[\s,|.]*$/i, '').replace(/ \^[\w-]+$/, '').replace(/(?:\n[ \t>]*)+$/, '').trimEnd();
     if (next === s) return s;
     s = next;
   }

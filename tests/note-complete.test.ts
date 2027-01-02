@@ -80,6 +80,6 @@ test('what you type is written as the others are', () => {
   assert.equal(asWritten('tags', ' #Kashmir Shaivism ', []), 'Kashmir-Shaivism'); assert.equal(asWritten('author(s)', 'Kṣemarāja', ['[[A]]', '[[B]]', 'C']), '[[Kṣemarāja]]'); assert.equal(asWritten('tradition', 'Trika', ['[[A]]', 'B', 'C']), 'Trika'); assert.equal(asWritten('author(s)', '[[X]]', ['[[A]]']), '[[X]]'); assert.equal(asWritten('role', '  a   poet ', []), 'a poet');
 });
 test('the kind of a note: by its type; one you added yourself by its folder', () => {
-  const own = { id: 'place', name: 'Place', folder: '01 library/places', template: '', type: '', ask: ['tags'] }, kinds = [...DEFAULT_KINDS, own];
-  assert.equal(kindOf(kinds, 'x/a.md', { type: ['[[entities]]'] })?.id, 'entity'); assert.equal(kindOf(kinds, 'x/a.md', { type: 'ideas' })?.id, 'idea'); assert.equal(kindOf(kinds, '01 library/places/Srinagar.md', {})?.id, 'place'); assert.equal(kindOf(kinds, '01 library/a.md', {}), null); assert.equal(kindOf(kinds, 'x.md', { Type: '[[x/tags|t]]' })?.id, 'tag');
+  const own = { id: 'place', name: 'Place', folder: 'archive/places', template: '', type: '', ask: ['tags'] }, kinds = [...DEFAULT_KINDS, own];
+  assert.equal(kindOf(kinds, 'x/a.md', { type: ['[[entities]]'] })?.id, 'entity'); assert.equal(kindOf(kinds, 'x/a.md', { type: 'ideas' })?.id, 'idea'); assert.equal(kindOf(kinds, 'archive/places/Srinagar.md', {})?.id, 'place'); assert.equal(kindOf(kinds, 'archive/a.md', {}), null); assert.equal(kindOf(kinds, 'x.md', { Type: '[[x/tags|t]]' })?.id, 'tag');
 });

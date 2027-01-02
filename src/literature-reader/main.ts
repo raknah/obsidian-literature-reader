@@ -50,6 +50,7 @@ import { Tapes } from './tapes.ts';
 import { tapeOf } from './corrections.ts';
 import { Tongues } from './tongues.ts';
 import { TapeView } from './tape-view.ts';
+import { SOUND } from '../core/tape.ts';
 import type { Sound } from '../core/tape-sound.ts';
 import { sheetIn } from './sheet.ts';
 import { BOOK, ReaderView, TAPE, VIEW, VIEWS, type OnWay } from './view.ts';
@@ -258,7 +259,7 @@ export default class LiteratureReaderPlugin extends Plugin {
     this.registerEvent(this.app.workspace.on('window-open', (_w, win) => this.dress(win.document)));
     this.registerEvent(this.app.workspace.on('window-close', (_w, win) => { this.styles.delete(win.document); }));
     this.register(() => this.undress());
-    this.app.workspace.onLayoutReady(() => { this.follow(); this.takeOver(); this.takeBooks(); this.resume(); this.look(); void this.tapes.arrived(); });
+    this.app.workspace.onLayoutReady(() => { this.follow(); this.takeOver(); this.takeBooks(); this.resume(); this.look(); void this.tapes.arrived(); void this.tapes.tidy(); });
     this.register(() => { for (const l of this.app.workspace.getLeavesOfType(WHICH)) (l.view as WhichView).done = true; this.scans.stop(); this.tapes.stop(); this.tongues.end(); this.giveBack(); this.later.run(); this.heads.clear(); this.foot.clear(); this.peek.close(); });
   }
 
@@ -287,13 +288,14 @@ export default class LiteratureReaderPlugin extends Plugin {
       const of = tapeOf(f.path);
       // Under another name too: the other device may not know yet what the recording is called now.
       if (of) { for (const l of this.app.workspace.getLeavesOfType(TAPE)) if (l.view instanceof TapeView) l.view.reread().catch((e) => { console.error('Literature Reader', e); }); return; }
-      if (!/\.(?:tape|m4a|mp3|wav|aac|caf|aiff?|flac|ogg|opus|mp4|mov|m4b|wma|amr)$/i.test(f.path)) return;
+      if (!isTape(f.path) && !SOUND.test(f.path)) return;
       if (this.tapes.going.has(f.path)) return; // made here, and told when it is done
       const tape = f.path.replace(/\.m4a$/i, '.tape');
       for (const l of this.app.workspace.getLeavesOfType(TAPE)) { const v = l.view as TapeView; if (v.file?.path === tape && v.wants) void v.again(); }
       if (this.app.workspace.layoutReady) void this.tapes.arrived();
     };
     for (const e of ['create', 'modify'] as const) this.registerEvent(this.app.vault.on(e as 'create', came));
+    this.registerEvent(this.app.vault.on('delete', (f) => this.tapes.deleted(f.path)));
     this.tapes.done = (f) => { for (const l of this.app.workspace.getLeavesOfType(TAPE)) { const v = l.view as TapeView; if (v.file === f) void v.again(); } };
     this.adding.tapes = this.tapes; this.adding.last = { get: () => ({ terms: this.data.terms ?? '', speaker: this.data.speaker ?? '' }), set: (terms, speaker) => { this.data.terms = terms; this.data.speaker = speaker; this.save(); } };
     this.pairs.chosen = this.data.notes ??= {};
@@ -713,7 +715,7 @@ export default class LiteratureReaderPlugin extends Plugin {
   /** A note made from the page is not taken back. */
   private stays(pdf: TFile, note: TFile): void { this.did(pdf, { undo: async () => { new Notice(`The note ${note.basename} stays: ${MOD()}+Z here takes back highlights, your words and kept words. Once more takes back the one before.`, 8000); } }); }
 
-  /** Cmd+Z on the page: the last thing you did goes, after it the one before. What you have worked on since is your. */
+  /** Cmd+Z on the page: the last thing you did goes, after it the one before. What you have worked on since is yours. */
   canUndo(v: ReaderView): boolean { return !!v.file && !!this.made.get(v.file)?.length; }
   coverable(v: ReaderView): boolean { return !!this.pairs.noteOf(v.file!); }
   cover(v: ReaderView, page: number): void {
@@ -821,7 +823,7 @@ export default class LiteratureReaderPlugin extends Plugin {
       const put: Put & { made?: string; } = c ? await this.writer.add(at, pdf, c, w.words) : other ? await this.writer.words(at, text) : await this.writer.comment(at, pdf, w.index ?? { chapter: null, later: [], page: link.page }, text), n = put.view;
       // It may stand where you do not look in that note.
       if (n && !n.editor.hasFocus()) { const from = n.editor.getValue().indexOf(text, put.from); if (from >= 0) show(n, from, from + text.length); }
-      // Quoted without a word of your: then you write there.
+      // Quoted without a word of yours: then you write there.
       if (n && c && live && !w.words) this.writer.enter(n);
       return { at, text, ...(put.made ? { made: put.made } : {}) };
     } catch (e) {
@@ -902,7 +904,7 @@ export default class LiteratureReaderPlugin extends Plugin {
     const was = h.found.quoted ?? [];
     /** The mark is there already: your words, and the copy, go the way of those of a new one, so they are as safe. */
     const say = (words: string, quote: boolean): void => {
-      const into = this.writing(v), home = this.pairs.noteOf(pdf) ?? h.note, { label, links, quote: q, quoted, picture } = h.found, concepts = [...tags].map((x) => called.get(x) ?? x), copy = quote && into && into !== h.note ? { label, links, quote: q, ...(concepts.length ? { concepts } : {}), ...(quoted ? { quoted } : {}), ...(picture ? { picture } : {}) } : null;
+      const into = this.writing(v), home = this.pairs.noteOf(pdf) ?? h.note, { label, links, quote: q, quoted, picture, body } = h.found, concepts = [...tags].map((x) => called.get(x) ?? x), copy = quote && into && into !== h.note ? { label, links, quote: q, body, ...(concepts.length ? { concepts } : {}), ...(quoted ? { quoted } : {}), ...(picture ? { picture } : {}) } : null;
       if (!copy && !words.trim()) return;
       const w: Waiting = { pdf: pdf.path, picked, color: h.found.color, quote: q, ...(words.trim() ? { words, index: this.place(v, picked) } : {}), ...(into ? { into: into.path } : {}), ...(copy ? { above: true, copy } : {}), written: { note: home.path, link: links[0], label } };
       this.wait(w);
@@ -938,7 +940,7 @@ export default class LiteratureReaderPlugin extends Plugin {
     if (!this.writer.view(note)?.containerEl.isShown()) await this.pairs.show(pdf, note);
     this.sight(note, from, to);
   }
-  /** A place in a note you ask for from another note: in its own tab, and you goe there. */
+  /** A place in a note you ask for from another note: in its own tab, and you go there. */
   async openAt(note: TFile, from: number, to: number): Promise<void> {
     const ws = this.app.workspace, there = this.writer.view(note)?.leaf;
     if (there) { await ws.revealLeaf(there); ws.setActiveLeaf(there, { focus: true }); } else await ws.getLeaf('tab').openFile(note, { active: true });

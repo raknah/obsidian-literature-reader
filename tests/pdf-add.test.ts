@@ -52,27 +52,29 @@ test('a DOI that fits: the note stands beside the PDF, you are asked nothing', a
 test('the search for a new PDF switched off: you are asked, and nothing is sent before you search', async () => {
   lib.text = (n) => (n === 1 ? PAPER : 'text'); const s = start({ [DOI]: csl('A common anomaly across mouse models') }), was = s.p.prefs; s.p.prefs = () => ({ ...was(), findRefs: false });
   await s.p.adding.addPdf(file('s41593.pdf')); await rest(10);
-  assert.equal(sent.length, 0); assert.match(s.text(), /Which work is this\?.*Press Enter to search/); assert.deepEqual(s.paths(), ['files/papers/s41593.pdf']);
+  assert.equal(sent.length, 0); assert.match(s.text(), /Which work is this\?.*Search for these words/); assert.deepEqual(s.paths(), ['files/papers/s41593.pdf']);
   s.which().contentEl.querySelector('input').fire('keydown', { key: 'Enter', preventDefault() {} }); await rest(10); assert.ok(sent.includes(DOI)); assert.match(s.text(), /A common anomaly across mouse models/);
 });
 test('a DOI whose title is not on the pages must not name the file: you are asked, with the words filled in', async () => {
   lib.text = (n) => (n === 1 ? PAPER : 'text'); const s = start({ [DOI]: csl('Something else entirely different') });
   shelf = [{ title: 'Conceptual Mathematics', author_name: ['F. William Lawvere'], first_publish_year: 1991, editions: { docs: [{ title: 'Conceptual Mathematics', publish_date: ['June 2009'], isbn: ['9780521894852'] }] } }];
   await s.p.adding.addPdf(file('Conceptual Mathematics - Lawvere (2009).pdf')); await rest(10);
-  assert.match(s.text(), /Which work is this\?/); assert.equal(s.which().contentEl.querySelector('input').value, 'Conceptual Mathematics Lawvere'); assert.match(s.text(), /F\. William Lawvere, 2009/);
+  assert.match(s.text(), /Which work is this\?/); assert.equal(s.which().contentEl.querySelector('input').value, 'Conceptual Mathematics Lawvere');
+  // The words of its title wait for your press; the number went out when you added it.
+  assert.deepEqual(sent, [DOI]); assert.doesNotMatch(s.text(), /Lawvere, 2009/); s.which().contentEl.button(/^$/).fire('click'); await rest(10); assert.match(s.text(), /F\. William Lawvere, 2009/); assert.doesNotMatch(s.text(), /Search for these words/);
   assert.deepEqual(s.paths(), ['files/papers/Conceptual Mathematics - Lawvere (2009).pdf']);
   assert.equal(sent.length, 3); assert.ok(sent.every((u) => u === DOI || /^https:\/\/(openlibrary\.org\/search\.json\?q|api\.crossref\.org\/works\?query\.bibliographic)=Conceptual Mathematics Lawvere&/.test(u)));
 });
-test('Enter takes the first: the note is made from it, the PDF moves to its name', async () => {
+test('Enter searches, and then takes the first: the note is made from it, the PDF moves to its name', async () => {
   shelf = [{ title: 'Conceptual Mathematics', author_name: ['F. William Lawvere'], first_publish_year: 1991, editions: { docs: [{ title: 'Conceptual Mathematics', publish_date: ['2009'], isbn: ['9780521894852'] }] } }];
   const s = start({ '9780521894852': { title: 'Conceptual Mathematics', authors: [{ name: 'F. William Lawvere' }], publish_date: '2009' } }); await s.p.adding.addPdf(file('Conceptual Mathematics - Lawvere.pdf')); await rest(10);
-  s.which().contentEl.querySelector('input').fire('keydown', { key: 'Enter' }); await rest(10);
+  s.which().contentEl.querySelector('input').fire('keydown', { key: 'Enter' }); await rest(10); assert.equal(s.paths().length, 1); s.which().contentEl.querySelector('input').fire('keydown', { key: 'Enter' }); await rest(10);
   assert.deepEqual(s.paths(), ['books/Conceptual Mathematics.md', 'covers/Conceptual Mathematics.webp', 'covers/lawvere2009conceptual/lawvere2009conceptual.pdf']); assert.equal(s.which(), undefined);
   assert.match(s.app.text('books/Conceptual Mathematics.md'), /\naliases:\n {2}- "@lawvere2009conceptual"\n[\s\S]*\ncover: covers\/Conceptual Mathematics\.webp\n/);
 });
 test('offline: the question, and Decide later makes a note with the title only', async () => {
   lib.text = () => PAPER; offline = true; const s = start({ [DOI]: csl('A common anomaly across mouse models') }); await s.p.adding.addPdf(file('The Order of Time - Rovelli.pdf')); await rest(10);
-  assert.match(s.text(), /cannot be reached/); s.which().contentEl.button('Decide later').fire('click'); await rest(10);
+  s.which().contentEl.querySelector('input').fire('keydown', { key: 'Enter', preventDefault() {} }); await rest(10); assert.match(s.text(), /cannot be reached/); s.which().contentEl.button('Decide later').fire('click'); await rest(10);
   assert.equal(s.app.text('lit/The Order of Time.md'), '---\ntitle: "The Order of Time"\npdf: "[[The Order of Time - Rovelli.pdf]]"\n---\n\n# [[The Order of Time - Rovelli.pdf|PDF]]\n\n'); assert.equal(s.which(), undefined); assert.ok(s.note('lit/The Order of Time.md'));
 });
 test('a work that is in the vault: its note opens, nothing is made; a note without a PDF gets this one', async () => {
@@ -120,7 +122,7 @@ test('marks made while it is looking wait for the note; marks made at the questi
   const adding = s.p.adding.addPdf(file('x.pdf')); await rest(20); assert.match(s.text(), /Finding the reference/); const pdf = s.app.file('files/papers/x.pdf'), note = s.p.adding.noteFor(pdf); go(); await adding; assert.equal((await note).path, 'lit/@noel2025common.md');
   lib.text = () => 'nothing'; await s.p.adding.addPdf(file('Order of Time - Rovelli.pdf')); await rest(10); assert.equal((await s.p.adding.noteFor(s.app.file('files/papers/Order of Time - Rovelli.pdf'))).path, 'lit/Order of Time.md');
 });
-test('Find the reference later: empty properties are filled, your stay, note and PDF take the new name', async () => {
+test('Find the reference later: empty properties are filled, yours stay, note and PDF take the new name', async () => {
   const s = start({ [DOI]: csl('A common anomaly across mouse models') }); lib.text = () => 'nothing'; await s.p.adding.addPdf(file('Common anomaly - Noel.pdf')); await rest(10); s.which().contentEl.button('Decide later').fire('click'); await rest(10);
   const pdf = s.app.file('files/papers/Common anomaly - Noel.pdf'), n = s.app.file('lit/Common anomaly.md'); await s.app.fileManager.processFrontMatter(n, (o: any) => { o.year = '1999'; });
   lib.text = () => PAPER; const leaf = s.app.leaves.find((l: any) => l.view.type === 'literature-reader'); await s.p.adding.find({ file: pdf, leaf }); await rest(10);
@@ -133,6 +135,7 @@ test('pdf goes into the properties of a note you have, and nothing else changes'
   assert.equal(put('Text\n'), '---\npdf: "[[x.pdf]]"\n---\nText\n'); assert.equal(put('---\npdf: "[[old.pdf]]"\n---\n'), null);
   assert.equal(put('---\npdf:\n  - "[[gone.pdf]]"\n---\n'), null); assert.equal(put('---\npdf:\n\n- "[[gone.pdf]]"\n---\n'), null);
   for (const none of ['[]', 'null', '~', '[ ]']) assert.equal(put(`---\npdf: ${none}\n---\n`), '---\npdf: "[[x.pdf]]"\n---\n', none);
+  for (const q of ['"', "'"]) { assert.equal(put(`---\n${q}pdf${q}: "[[old.pdf]]"\n---\n`), null); assert.equal(put(`---\n${q}pdf${q}:\na: 1\n---\n`), '---\npdf: "[[x.pdf]]"\na: 1\n---\n'); assert.equal(put(`---\n${q}epub${q}: "[[old.epub]]"\n---\n`), null); }
   const c = withPdf('', 'The "Order" of Time.pdf')!; assert.equal(c.insert, '---\npdf: "[[The \\"Order\\" of Time.pdf]]"\n---\n');
 });
 test('your notes for some words: name, title and authors; literature first; not one that shares a single word', () => {

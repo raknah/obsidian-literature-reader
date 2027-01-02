@@ -1,11 +1,23 @@
 /** Where in a note something new goes (design 4.6): after the block the cursor is in, never inside one. */
 import type { Change } from './pdf-callout.ts';
-import { eolOf, fences, isBlank, linesOf, propertiesEnd, type Line } from './pdf-lines.ts';
+import { behindCode, eolOf, fences, isBlank, linesOf, propertiesEnd, type Line } from './pdf-lines.ts';
 
 export const HEADING = /^ {0,3}#{1,6}(\s|$)/;
 /** A heading of the first level, the one your highlights are kept under, and a rule. */
 export const TOP = /^ {0,3}#(\s|$)/, STORE = /^ {0,3}#\s+Highlights\s*#*\s*$/i, RULE = /^ {0,3}---+\s*$/;
 export const ITEM = /^\s*(?:[-*+]|\d+[.)])\s/;
+
+/** Comments whose reference stands alone under code or a formula (`joined`): first and last line of each, with the lines directly above. `plain`: a line that can be part of a paragraph. */
+export function overCode(lines: Line[], closed: [number, number][], plain: (i: number) => boolean): [number, number][] {
+  return closed.flatMap(([a, b]): [number, number][] => {
+    if (/^\s*>/.test(lines[a].text) || !/^\s*\[\[[^\][|]+\.(?:pdf|epub|tape)#[^\][]+\]\]\s*$/i.test(lines[b + 1]?.text ?? '')) return [];
+    let from = a;
+    for (;;) {
+      const over = closed.find((c) => c[1] === from - 1);
+      if (over) from = over[0]; else if (!ITEM.test(lines[from].text) && plain(from - 1)) from--; else return [[from, b + 1]];
+    }
+  });
+}
 
 /** `cursor` is null when you have not put it anywhere: then the end of your text. The new cursor stands below what was put in. */
 export function insertAt(note: string, cursor: number | null, callout: string): { change: Change; cursor: number } {
@@ -28,11 +40,11 @@ export function insertAt(note: string, cursor: number | null, callout: string): 
   return { change: { from, to: lines[last].to, insert: before + text + after }, cursor: from + (before + text).length + 2 * eol.length };
 }
 
-/** At your cursor, in the middle of a sentence too, with a space where one is missing. Null: you have put none in your text. */
+/** At your cursor, in the middle of a sentence too, with a space where one is missing, or below code that ends there. Null: you have put none in your text. */
 export function insertIn(note: string, cursor: number | null, text: string): { change: Change; cursor: number } | null {
   const props = propertiesEnd(linesOf(note));
   if (cursor === null || (props >= 0 && cursor <= linesOf(note)[props].to)) return null;
-  const before = /[^\s([{“‘"'—–/]$/.test(note.slice(0, cursor)) ? ' ' : '', after = /^[\p{L}\p{N}[(“‘]/u.test(note.slice(cursor)) ? ' ' : '';
+  const before = behindCode(note, cursor) ? eolOf(note) : /[^\s([{“‘"'—–/]$/.test(note.slice(0, cursor)) ? ' ' : '', after = /^[\p{L}\p{N}[(“‘]/u.test(note.slice(cursor)) ? ' ' : '';
   return { change: { from: cursor, to: cursor, insert: before + text + after }, cursor: cursor + (before + text).length };
 }
 
@@ -49,7 +61,9 @@ export function endOfText(lines: Line[], props: number, closed: [number, number]
   return up(lines.length - 1);
 }
 
-function blockEnd(lines: Line[], at: number, closed: [number, number][]): number {
+function blockEnd(lines: Line[], cursor: number, closed: [number, number][]): number {
+  // A comment with code goes as far as its reference.
+  const at = overCode(lines, closed, (i) => i > propertiesEnd(lines) && !isBlank(lines[i]) && !HEADING.test(lines[i].text)).find(([a, b]) => cursor >= a && cursor < b)?.[1] ?? cursor;
   const inside = (i: number): [number, number] | undefined => closed.find(([a, b]) => i >= a && i <= b);
   const c = inside(at);
   if (c) return c[1];

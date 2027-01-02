@@ -1,6 +1,6 @@
 /** What you do with a comment and its page number, in any note: copy it into another note, and see or put in the passage it is about. */
 import { getLinkpath, Notice, SuggestModal, type App, type MarkdownView, type TFile } from 'obsidian';
-import type { Found } from '../core/pdf-callout.ts';
+import { bodyOf, type Found } from '../core/pdf-callout.ts';
 import { chapterAround } from '../core/pdf-chapters.ts';
 import { ruleOf } from '../core/pdf-colors.ts';
 import { samePlace, type PdfLink } from '../core/pdf-link.ts';
@@ -88,7 +88,7 @@ export class Comments {
   }
   /** The change that puts the passage above the comment at `at`; null if it stands there. */
   private quoting(note: TFile, { pdf, found }: Kept, link: PdfLink, at: number): (t: string) => ReturnType<typeof above> {
-    const { from: _from, to: _to, ...c } = found, text = this.host.writer.callout(note, pdf, { ...c, quote: plainEnd(c.quote) });
+    const { from: _from, to: _to, quoted: _quoted, ...c } = found, body = plainEnd(c.body ?? ''), text = this.host.writer.callout(note, pdf, { ...c, body, ...bodyOf(body) });
     return (t) => { const r = refsIn(t).filter((x) => samePlace(x.link, link)).sort((a, b) => Math.abs(a.from - at) - Math.abs(b.from - at))[0]; return r ? above(t, r.from, text, link) : null; };
   }
   async canQuote(note: TFile, k: Kept, link: PdfLink, at: number): Promise<boolean> { return !!this.quoting(note, k, link, at)(await this.host.writer.text(note)); }

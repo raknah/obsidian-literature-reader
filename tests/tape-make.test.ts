@@ -1,7 +1,7 @@
 // Literature Reader: a recording is written down by a program of its own. Here a small script stands in for it.
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { adapter, FileSystemAdapter } from './adapter.ts';
@@ -116,8 +116,8 @@ test('Apple\'s recogniser writes it down; Whisper only where you set it up and c
   const s = start(t, GOOD); assert.equal(s.tapes.whisper(), 'no'); s.tapes.engine = () => 'whisper'; assert.equal(s.tapes.whisper(), 'no');
   s.tapes.tools = () => ({ ffmpeg: null, whisper: '/w', model: '/m.bin' }); assert.equal(s.tapes.whisper(), 'ask');
   await s.tapes.start(s.files[0]); assert.match(s.asked()[0], /--engine apple$/);
-  writeFileSync(join(s.root, 'a.tape'), ordered('his.wav', { path: s.his, language: 'en-US', engine: 'whisper', terms: 'wick' })); await s.tapes.start(s.files[0]); assert.match(s.asked()[1], /--engine whisper --model \/m\.bin --terms wick$/);
-  s.tapes.tools = () => ({ ffmpeg: null, whisper: null, model: null }); writeFileSync(join(s.root, 'a.tape'), ordered('his.wav', { path: s.his, language: 'en-US', engine: 'whisper' })); await s.tapes.start(s.files[0]);
+  rmSync(join(s.root, 'a.m4a')); writeFileSync(join(s.root, 'a.tape'), ordered('his.wav', { path: s.his, language: 'en-US', engine: 'whisper', terms: 'wick' })); await s.tapes.start(s.files[0]); assert.match(s.asked()[1], /--engine whisper --model \/m\.bin --terms wick$/);
+  s.tapes.tools = () => ({ ffmpeg: null, whisper: null, model: null }); rmSync(join(s.root, 'a.m4a')); writeFileSync(join(s.root, 'a.tape'), ordered('his.wav', { path: s.his, language: 'en-US', engine: 'whisper' })); await s.tapes.start(s.files[0]);
   assert.match(s.tapes.why(s.files[0]), /Whisper was chosen .* not on this Mac/); assert.equal(s.asked().length, 2); assert.ok(readTape(s.text('a.tape')).order);
   rmSync(join(s.home, 'reader-tape')); assert.match(s.tapes.missing(), /Settings > Literature Reader/); assert.equal(s.tapes.whisper(), 'always');
   s.tapes.tools = () => ({ ffmpeg: '/f', whisper: '/w', model: '/m' }); assert.equal(s.tapes.missing(), null);
@@ -133,4 +133,49 @@ test('a click anywhere in a sentence goes to where that sentence begins, in ever
     assert.equal(doc.lineAt(p.page, { item: p.item, offset }), Math.max(n - (n % 7), p.first), `word ${n}`); tried++;
   }
   assert.equal(tried, 1600); assert.ok(doc.pages > 2);
+});
+
+test('a sound of yours that lies where the made one belongs is never touched; one from an earlier attempt does not stand in the way', async (t) => {
+  const s = start(t, GOOD); writeFileSync(join(s.root, 'a.m4a'), 'his own recording');
+  await s.tapes.start(s.files[0]);
+  assert.match(s.tapes.why(s.files[0]), /^a\.m4a is in the way/); assert.equal(s.text('a.m4a'), 'his own recording'); assert.ok(readTape(s.text('a.tape')).order); assert.ok(!existsSync(join(s.home, 'asked')), 'said before the hours of work');
+  // It comes there while the work goes on.
+  rmSync(join(s.root, 'a.m4a')); writeFileSync(join(s.home, 'reader-tape'), `#!/bin/sh\nprintf 'his own recording' > "${s.root}/a.m4a"\n${GOOD}\n`);
+  await s.tapes.start(s.files[0]); assert.match(s.tapes.why(s.files[0]), /in the way/); assert.equal(s.text('a.m4a'), 'his own recording');
+  // All ends after the sound and before the transcript: the next attempt takes its own sound for what it is.
+  const c = start(t, GOOD), modify = c.tapes.app.vault.modify; c.tapes.app.vault.modify = async (f: any, text: string) => { if (!readTape(text).order) throw new Error('The Mac went off.'); await modify(f, text); };
+  await c.tapes.start(c.files[0]); assert.equal(c.text('a.m4a'), 'sound'); assert.ok(readTape(c.text('a.tape')).order);
+  c.tapes.app.vault.modify = modify; await c.tapes.start(c.files[0]); assert.equal(c.tapes.why(c.files[0]), null); assert.equal(readTape(c.text('a.tape')).words.length, 2);
+});
+test('a recording you delete while it is written down does not come back, nor does its folder', async (t) => {
+  for (const path of ['a.tape', 'talk/a.tape']) {
+    const s = start(t, `echo '{"part":0.1,"doing":"reading"}'; exec sleep 20`, []), f = { path }, top = path.split('/')[0];
+    if (top !== path) mkdirSync(join(s.root, top)); writeFileSync(join(s.root, path), ordered('his.wav', { path: s.his, language: 'en-US' }));
+    const run = s.tapes.start(f); await new Promise<void>((ok) => { s.tapes.on(() => { if (s.tapes.going.get(path)?.part) ok(); }); });
+    rmSync(join(s.root, top), { recursive: true }); s.tapes.deleted(top); await run;
+    assert.deepEqual(readdirSync(s.root), []); assert.equal(s.tapes.going.size, 0); assert.equal(s.tapes.why(f), null); assert.deepEqual(s.done, []);
+  }
+  // Nobody has told of it.
+  const s = start(t, ''); writeFileSync(join(s.home, 'reader-tape'), `#!/bin/sh\nrm "${s.root}/a.tape"\n${GOOD}\n`); await s.tapes.start(s.files[0]);
+  assert.deepEqual(readdirSync(s.root), []); assert.deepEqual(s.done, []);
+});
+test('what was added on a phone goes where its transcript goes, all of it, and never over another', async (t) => {
+  const s = start(t, GOOD), order = { path: 'b as recorded.m4a', and: ['b as recorded 2.m4a'], language: 'en-US' }; for (const d of ['x', 'y']) mkdirSync(join(s.root, d));
+  const go = async (from: string, to: string): Promise<string[]> => { renameSync(join(s.root, from, 'b.tape'), join(s.root, to, 'b.tape')); await s.tapes.moved({ path: join(to, 'b.tape') }, join(from, 'b.tape')); return readdirSync(join(s.root, to)).sort(); };
+  writeFileSync(join(s.root, 'x/b.tape'), ordered('m', order)); writeFileSync(join(s.root, 'x/b as recorded.m4a'), 'one'); writeFileSync(join(s.root, 'x/b as recorded 2.m4a'), 'two'); writeFileSync(join(s.root, 'y/b as recorded.m4a'), 'his other');
+  assert.deepEqual(await go('x', 'y'), ['b as recorded 2 2.m4a', 'b as recorded 2.m4a', 'b as recorded.m4a', 'b.tape']); assert.equal(s.text('y/b as recorded.m4a'), 'his other');
+  const now = readTape(s.text('y/b.tape')).order!; assert.deepEqual([now.path, ...now.and!].map((p) => s.text(`y/${p}`)), ['one', 'two']); assert.deepEqual(readdirSync(join(s.root, 'x')), []);
+  mkdirSync(join(s.root, 'z')); await go('y', 'z'); await s.tapes.start({ path: 'z/b.tape' }); assert.equal(s.tapes.why({ path: 'z/b.tape' }), null); assert.match(s.asked()[0], /z\/b as recorded.*--and .*z\/b as recorded/);
+});
+test('what an end in the middle of the work left in the folder for passing things is taken away after two days; nothing else there is', async (t) => {
+  const s = start(t, GOOD), tmp = join(s.home, 'tmp'), was = process.env.TMPDIR, old = new Date(Date.now() - 3 * 24 * 3600 * 1000); mkdirSync(tmp); process.env.TMPDIR = tmp; t.after(() => { if (was === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = was; });
+  for (const [name, at] of [['literature-reader-aB3xYz', old], ['literature-reader-aB3xY1', new Date()], ['literature-reader-notes-of-his', old], ['other-aB3xYz', old]] as const) { mkdirSync(join(tmp, name)); writeFileSync(join(tmp, name, 'tape.caf'), 'x'); utimesSync(join(tmp, name, 'tape.caf'), at, at); utimesSync(join(tmp, name), at, at); }
+  // A long file is still written there: the folder itself does not change by that.
+  mkdirSync(join(tmp, 'literature-reader-aB3xY2')); writeFileSync(join(tmp, 'literature-reader-aB3xY2', 'tape.caf'), 'x'); utimesSync(join(tmp, 'literature-reader-aB3xY2'), old, old); writeFileSync(join(tmp, 'literature-reader-aB3xY3'), 'a file'); utimesSync(join(tmp, 'literature-reader-aB3xY3'), old, old);
+  await s.tapes.tidy(); assert.deepEqual(readdirSync(tmp).sort(), ['literature-reader-aB3xY1', 'literature-reader-aB3xY2', 'literature-reader-aB3xY3', 'literature-reader-notes-of-his', 'other-aB3xYz']);
+});
+test('the program is told where Whisper was found, and only when it is to use it', async (t) => {
+  const s = start(t, `echo "[$READER_TAPE_WHISPER]" >> "$(dirname "$0")/told"\n${GOOD}`); s.tapes.tools = () => ({ ffmpeg: null, whisper: '/opt/local/bin/whisper-cli', model: '/m.bin' }); await s.tapes.start(s.files[0]);
+  writeFileSync(join(s.root, 'a.tape'), ordered('his.wav', { path: s.his, language: 'en-US', engine: 'whisper', sound: 5 })); await s.tapes.start(s.files[0]);
+  assert.equal(readFileSync(join(s.home, 'told'), 'utf8'), '[]\n[/opt/local/bin/whisper-cli]\n');
 });

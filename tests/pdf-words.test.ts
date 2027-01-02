@@ -32,3 +32,32 @@ test('words are taken away only as they were written, whatever the line ends', (
   const w = `a\nb ${A}`, out = (t: string): string | null => { const c = removeWords(t, w); return c && t.slice(0, c.from) + c.insert + t.slice(c.to); };
   assert.equal(out(`One.\n\n${w}\n\nTwo.\n`), 'One.\n\nTwo.\n'); assert.equal(out(`One.\r\n\r\na\r\nb ${A}\r\n`), 'One.\r\n'); assert.equal(out(`One.\n\n${w} and more\n`), null); assert.equal(out(`One.\n${w}\n`), null); assert.equal(out('One.\n'), null);
 });
+
+test('a comment that ends in code or a formula: the reference stands on the line below, and all of it is one comment', () => {
+  const code = ['```js\nlet x = 1\n```', '~~~\nx\n~~~', '````text\n```\n````', '$$\nx^2\n$$'];
+  for (const end of code) for (const words of [`Like this:\n${end}`, end, `One:\n${end}\nTwo:\n${end}`, `- One:\n${end}`]) {
+    const p = paragraph(words, A), note = `# T\n\nBefore ${B}\n\n${p}\n\n${HL}\n\nAfter.\n`; assert.equal(p, `${words}\n${A}`);
+    assert.equal(findCallouts(note, yes).length, 1, words);
+    const w = findWords(note, yes); assert.equal(w.length, 2, words); assert.equal(note.slice(w[1].from, w[1].to), p); assert.equal(w[1].links.length, 1); assert.ok(w[1].text.includes(end.split('\n')[1]), w[1].text); assert.doesNotMatch(w[1].text, /\[\[/);
+    const c = removeWords(note, p)!; assert.equal(note.slice(0, c.from) + c.insert + note.slice(c.to), note.replace(`${p}\n\n`, ''));
+  }
+  assert.equal(paragraph('```js\nx\n```\nSo.', A), `\`\`\`js\nx\n\`\`\`\nSo. ${A}`); assert.equal(paragraph('It is $$x$$', A), `It is $$x$$ ${A}`);
+});
+test('code of your above a comment that goes on in words is not part of it, as before', () => {
+  assert.deepEqual(texts(`His.\n\`\`\`text\nx\n\`\`\`\nclose by ${B}\n`), ['close by']); assert.deepEqual(texts(`His.\n\`\`\`text\nx\n\`\`\`\n\n${B}\n`), ['']);
+});
+
+test('code or a formula you left open at the end is closed before the reference', () => {
+  for (const [words, shut] of [['Like this:\n```js\nlet x = 1', '```'], ['~~~~\nx\n~~~', '~~~~'], ['- One:\n  ```js\n  x', '  ```'], ['It is\n$$\nx^2', '$$'], ['$$x\n+ 1', '$$'], ['```js', '```'], ['```\na\n```\n```\nb', '```']]) {
+    const p = paragraph(words, A), note = `Before.\n\n${p}\n\n${HL}\n\nAfter ${B}\n\n$$\ny\n$$\n`; assert.equal(p, `${words}\n${shut}\n${A}`);
+    assert.equal(findCallouts(note, yes).length, 1, words); const w = findWords(note, yes); assert.equal(w.length, 2, words); assert.equal(note.slice(w[0].from, w[0].to), p);
+    const c = removeWords(note, p)!; assert.equal(note.slice(0, c.from) + c.insert + note.slice(c.to), note.replace(`${p}\n\n`, ''));
+  }
+  for (const s of ['It costs $$ more', 'A ``` in the middle', '%%mine%% so', '```x```']) assert.equal(paragraph(s, A), `${s} ${A}`);
+});
+test('empty lines go between your lines, and stay inside code', () => {
+  const code = '```js\na\n\n\nb\n```', p = paragraph(`Look:\n\n${code}\n\n\nand\n\n${code}`, A), note = `Before.\n\n${p}\n\nAfter.\n`; assert.equal(p, `Look:\n${code}\nand\n${code}\n${A}`);
+  const w = findWords(note, yes); assert.equal(w.length, 1); assert.equal(note.slice(w[0].from, w[0].to), p); assert.equal(w[0].text, `Look:\n${code}\nand\n${code}`);
+  const c = removeWords(note, p)!; assert.equal(note.slice(0, c.from) + c.insert + note.slice(c.to), 'Before.\n\nAfter.\n');
+  assert.equal(paragraph('```\r\na\r\n\r\nb', A), `\`\`\`\na\n\nb\n\`\`\`\n${A}`); assert.equal(paragraph('a\n \n\nb', A), `a\nb ${A}`);
+});

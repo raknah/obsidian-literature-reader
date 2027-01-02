@@ -22,7 +22,7 @@ export function nameOf(id: string): string {
 
 /**
  * Codes as a system gives them, each language once: of *en, en_GB, en_AU* only *en*, in the spelling you use; of *pt_BR, pt_PT* both, since
- * there is no *pt* that would be neither. `your`: the codes you have chosen in your system, the first before the others.
+ * there is no *pt* that would be neither. `yours`: the codes you have chosen in your system, the first before the others.
  */
 export function offered(codes: readonly string[], his: readonly string[] = []): { id: string; code: string }[] {
   const all = codes.flatMap((code) => { const id = idOf(code); return id ? [{ id, code }] : []; }), own = his.flatMap((c) => idOf(c) ?? []);

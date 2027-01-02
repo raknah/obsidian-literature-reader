@@ -34,6 +34,8 @@ const STAND = 0.2, HIGH = 0.06, LOW = 0.62;
 const SAID = 'pdfr-said';
 
 /** What a recording is known by, whatever its file is called and whoever wrote it down. */
+/** What a finger can rest on to choose words: a passage, or a highlight that lies over it. */
+const ON_WORDS = '.pdfr-pass, .pdfr-m';
 const aboutOf = (r: Recording): Of => [r.tape.source, r.tape.seconds];
 
 /** A long correction by its two ends: the line at the foot is one line or two. */
@@ -133,7 +135,11 @@ export class TapeView extends EpubView {
     // While you write the tape waits, and then says the last words again.
     this.registerDomEvent(this.contentEl, 'focusin', (e) => { if (this.audio?.playing && (e.target as HTMLElement).closest?.('.pdfr-pen') && (e.target as HTMLElement).closest('input, textarea, [contenteditable="true"]')) { this.waits = true; this.audio.pause(); } });
     // At the window, before what it closes is gone.
-    this.registerDomEvent(this.contentEl.win, 'pointerdown', (e) => this.lowered(e), { capture: true });
+    let off = (): void => {};
+    const listen = (): void => { off(); const win = this.contentEl.win, f = (e: PointerEvent): void => this.lowered(e); win.addEventListener('pointerdown', f, { capture: true }); off = () => win.removeEventListener('pointerdown', f, { capture: true }); };
+    listen(); this.register(() => off());
+    // The tab can be moved to a window of its own, and back.
+    const stays = this.contentEl.onWindowMigrated?.(listen); if (stays) this.register(stays);
     this.registerDomEvent(this.contentEl, 'click', (e) => this.pressed(e));
     this.registerDomEvent(this.contentEl, 'contextmenu', (e) => this.menuOn(e));
     this.touches();
@@ -270,37 +276,50 @@ export class TapeView extends EpubView {
   /** With the keyboard up a phone has room for one of them, and the tape waits while you write. */
   private forKeyboard(on: boolean): void { if (Platform.isPhone && on !== this.whole.hasClass('is-writing')) { this.whole.toggleClass('is-writing', on); this.replace(); } }
   private touches(): void {
-    const el = this.contentEl, win = el.win, field = 'input, textarea, [contenteditable="true"]';
+    const el = this.contentEl, field = 'input, textarea, [contenteditable="true"]';
     this.registerDomEvent(el, 'focusin', (e) => { const on = e.target as HTMLElement; if (on.closest?.('.pdfr-pen, .pdfr-mend') && on.closest(field)) this.forKeyboard(true); });
-    // From the tags to the comment you still writes.
+    // From the tags to the comment you still write.
     this.registerDomEvent(el, 'focusout', (e) => { const to = e.relatedTarget as HTMLElement | null; if (!to?.closest?.('.pdfr-pen, .pdfr-mend')) this.forKeyboard(false); });
-    let timer = 0, x = 0, y = 0, was = false;
+    // The keyboard takes half of the pane a moment after the pen has found its place: once more, or the comment is hidden behind it.
+    if (Platform.isPhone) { const room = new (el.win as Window & { ResizeObserver: typeof ResizeObserver }).ResizeObserver(() => { if (this.pen && this.whole.hasClass('is-writing')) this.replace(); }); room.observe(el); this.register(() => room.disconnect()); }
+    let timer = 0, x = 0, y = 0, was = false, by = 0, win = el.win;
     const over = (): void => { win.clearTimeout(timer); timer = 0; };
     this.registerDomEvent(el, 'pointerdown', (e) => {
+      // A second finger: you scroll or pinche with two, or it has slipped onto the page while the first one selects.
+      if (e.pointerType === 'touch' && e.isPrimary === false) { over(); return; }
       this.touched = e.pointerType === 'touch'; was = false; over();
-      if (!this.touched || !this.doc || !(e.target as HTMLElement).closest?.('.pdfr-pass') || (e.target as HTMLElement).closest('.pdfr-time')) return;
-      x = e.clientX; y = e.clientY;
-      timer = win.setTimeout(() => { timer = 0; was = this.selecting?.hold(x, y) ?? false; if (was) this.taken = null; }, HOLD);
+      if (!this.touched || !this.doc || !(e.target as HTMLElement).closest?.(ON_WORDS) || (e.target as HTMLElement).closest('.pdfr-time')) return;
+      x = e.clientX; y = e.clientY; by = e.pointerId; win = el.win;
+      timer = win.setTimeout(() => { timer = 0; was = this.selecting?.hold(x, y, by) ?? false; if (was) this.taken = null; }, HOLD);
     }, { capture: true });
-    this.registerDomEvent(el, 'pointermove', (e) => { if (timer && Math.hypot(e.clientX - x, e.clientY - y) > 8) over(); }, { capture: true });
+    this.registerDomEvent(el, 'pointermove', (e) => { if (timer && e.pointerId === by && Math.hypot(e.clientX - x, e.clientY - y) > 8) over(); }, { capture: true });
     for (const t of ['pointerup', 'pointercancel'] as const) this.registerDomEvent(el, t, over, { capture: true });
     // The click that ends a long press, and a double one, mean nothing more.
     this.registerDomEvent(el, 'click', (e) => { if (was) { was = false; e.stopImmediatePropagation(); e.preventDefault(); } }, { capture: true });
     this.registerDomEvent(el, 'dblclick', (e) => { if (this.touched) e.stopPropagation(); }, { capture: true });
-    this.registerDomEvent(el, 'contextmenu', (e) => { if (this.touched && (e.target as HTMLElement).closest?.('.pdfr-pass') && !(e.target as HTMLElement).closest('.pdfr-mend')) e.preventDefault(); }, { capture: true });
+    this.registerDomEvent(el, 'contextmenu', (e) => { if (this.touched && (e.target as HTMLElement).closest?.(ON_WORDS) && !(e.target as HTMLElement).closest('.pdfr-mend')) e.preventDefault(); }, { capture: true });
   }
   private wordAt(x: number, y: number): { s: SectionEl; w: { item: number; from: number; to: number } } | null {
     const s = this.pageAt(y) as SectionEl | null, r = s?.sheet.getBoundingClientRect(), w = s && r ? s.words()[s.near((x - r.left) / r.width, (y - r.top) / r.height)] : undefined;
     return s && w ? { s, w } : null;
   }
-  /** A tap takes the passage; one on another takes all between; one more inside leaves the sentence, and then nothing. Where you have chosen the words yourself, a tap beside the handles lets them go. */
+  /** The passage under the pointer; null if it is on none. A highlight lies over the words, beside their passage in the page and not in it. */
+  private passOf(e: MouseEvent): number | null {
+    const on = e.target as HTMLElement, pass = on.closest?.<HTMLElement>('.pdfr-pass');
+    if (pass) return Number(pass.dataset.pass);
+    const at = on.closest?.('.pdfr-m') ? this.wordAt(e.clientX, e.clientY) : null, i = at ? this.recording.all.findIndex((p) => p.page === at.s.page && p.item === at.w.item) : -1;
+    return i < 0 ? null : i;
+  }
+  /** A tap on a highlight opens it, whatever else is chosen. Elsewhere it takes the passage; one on another takes all between; one more inside leaves the sentence, and then nothing. While a highlight is open, or words you chose yourself, a tap beside them only lets go. */
   private tapped(e: MouseEvent): void {
-    const on = e.target as HTMLElement, pass = on.closest<HTMLElement>('.pdfr-pass');
+    const on = e.target as HTMLElement;
     if (on.closest('.pdfr-pen, button, .pdfr-field, .pdfr-look') || this.held()) return;
-    if (!pass) { if (on.closest('.pdfr-scroll')) { this.taken = null; this.unpick(); } return; }
-    const mark = on.closest<HTMLElement>('[data-mark]')?.dataset.mark, i = Number(pass.dataset.pass), t = this.busy() ? this.taken : null;
-    if (mark && !t) { this.edit(mark); return; }
-    if (!t && this.busy() && this.selecting?.ends) { this.unpick(); return; }
+    const mark = on.closest<HTMLElement>('.pdfr-m')?.dataset.mark;
+    if (mark) { this.unpick(); this.edit(mark); return; }
+    const i = this.passOf(e);
+    if (i === null) { if (on.closest('.pdfr-scroll')) { this.taken = null; this.unpick(); } return; }
+    const t = this.busy() ? this.taken : null;
+    if (!t && this.pen) { this.unpick(); return; }
     if (t && i >= t[0] && i <= t[1]) {
       const at = t[0] === t[1] && !this.narrow ? this.wordAt(e.clientX, e.clientY) : null, s = at && this.recording.sentenceAt(this.recording.time(at.s.page, { item: at.w.item, offset: at.w.from }) + 0.01, i), p = this.recording.all[i];
       if (!s) { this.taken = null; this.unpick(); return; }
@@ -352,7 +371,7 @@ export class TapeView extends EpubView {
 
   // ---- the page goes along, until you scroll
 
-  private goAlong(on: boolean): void { if (on === this.follows && on) { this.offer(); return; } this.follows = on; if (on) this.bring(); this.offer(); }
+  private goAlong(on: boolean): void { if (on && this.selecting?.gone) this.unpick(); if (on === this.follows && on) { this.offer(); return; } this.follows = on; if (on) this.bring(); this.offer(); }
   along(): void { if (this.doc && this.audio) { this.goAlong(true); this.bring(true); } }
   /** So that you see where it is said. */
   private bring(asked = false): void {
@@ -374,7 +393,7 @@ export class TapeView extends EpubView {
     if (!this.pill) { this.pill = this.contentEl.createEl('button', { cls: 'pdfr-return pdfr-voice', attr: { 'aria-keyshortcuts': 'f' } }); this.pill.addEventListener('click', () => { this.along(); this.scroll.focus({ preventScroll: true }); }); }
     if (this.pill.textContent !== text) this.pill.setText(text);
   }
-  /** You goe somewhere yourself. While the tape is still, its needle goes too: Space then plays what you see. */
+  /** You go somewhere yourself. While the tape is still, its needle goes too: Space then plays what you see. */
   async jump(page: number, y?: number): Promise<void> {
     const playing = !!this.audio?.playing, at = this.recording.time(page, this.spotAt(page, y ?? 0));
     if (playing) this.follows = false; else if (this.audio) { this.audio.seek(at); this.said(at, true); }
@@ -458,9 +477,10 @@ export class TapeView extends EpubView {
   }
   /** A right-click on the words. */
   private menuOn(e: MouseEvent): void {
-    const on = e.target as HTMLElement, pass = on.closest?.<HTMLElement>('.pdfr-pass');
-    if (!this.doc || this.touched || !pass || on.closest('.pdfr-mend') || this.held()) return;
-    const i = Number(pass.dataset.pass), at = this.wordAt(e.clientX, e.clientY), here = at && at.w.item === this.recording.all[i].item ? { from: at.w.from, to: at.w.to } : { from: 0, to: 0 };
+    if (!this.doc || this.touched || (e.target as HTMLElement).closest?.('.pdfr-mend') || this.held()) return;
+    const i = this.passOf(e);
+    if (i === null) return;
+    const at = this.wordAt(e.clientX, e.clientY), here = at && at.w.item === this.recording.all[i].item ? { from: at.w.from, to: at.w.to } : { from: 0, to: 0 };
     e.preventDefault();
     new Menu().addItem((m) => m.setTitle('Correct the words').setIcon('pencil').onClick(() => void this.mend(i, here))).showAtMouseEvent(e);
   }
@@ -521,7 +541,7 @@ export class TapeView extends EpubView {
     this.stretch(Math.max(p.from, t - 1), p.to + 0.3);
   }
   private stretch(from: number, to: number): void { if (!this.audio) return; this.audio.seek(from); this.until = to; void this.audio.play(); }
-  /** What is suggested: gathered when you first corrects something. */
+  /** What is suggested: gathered when you first correct something. */
   private words(): Suggester {
     const from = (this.host as TapeHost).suggests(), set = JSON.stringify([from.languages, from.own]);
     // You have chosen other languages since.
@@ -558,7 +578,7 @@ export class TapeView extends EpubView {
   }
   private learn(fixes: Fix[]): void { for (const [, , was, now] of fixes) { const old = new Set(was.split(' ').map(bare)); this.known?.mine(now.split(' ').filter((w) => !old.has(bare(w))).map((w) => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{M}\p{N}]+$/gu, ''))); } }
 
-  /** A step of your: on the page at once, and on the disk, and then `kept` is called. Gives back how to undo it. */
+  /** A step of yours: on the page at once, and on the disk, and then `kept` is called. Gives back how to undo it. */
   private change(what: Fix[] | { undo: string }, kept?: () => void): (() => Promise<void>) | undefined {
     const { file } = this, { corrections } = this.tapes;
     if (!file) return undefined;
@@ -646,7 +666,7 @@ export class TapeView extends EpubView {
   }
   /** Whether the passage still says what it said when you began, in the same transcript: only then may what you typed take its place. */
   private fits(d: Draft): boolean { const doc = this.recording; return d.on === doc.script.print && doc.all.some((p) => p.from === d.from && p.text === d.was); }
-  /** What you were typing when Obsidian ended: your to go on with, or to discard. Nothing is corrected by itself, and nothing is lost if you only closes the line. */
+  /** What you were typing when Obsidian ended: yours to go on with, or to discard. Nothing is corrected by itself, and nothing is lost if you only close the line. */
   private askDraft(): boolean {
     const doc = this.recording, { drafts } = this.tapes;
     for (const d of drafts.here(aboutOf(doc))) {

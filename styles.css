@@ -270,7 +270,7 @@ body { --pdfr-own-paper: var(--background-primary); --pdfr-own-ink: var(--text-n
 .pdfr-wrote:last-child:not(:empty) { padding-bottom: 8px; }
 .pdfr .pdfr-pen button.pdfr-mine { display: block; flex: none; width: 100%; height: auto; padding: 6px 10px; text-align: left; line-height: 1.45; white-space: normal; }
 .pdfr .pdfr-pen button.pdfr-mine:hover { background: var(--background-modifier-hover); }
-.pdfr-mine span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.pdfr-mine span { white-space: pre-line; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 .pdfr-mine small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-ui-smaller); opacity: .55; }
 .pdfr-into { padding: 13px 18px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-ui-smaller); color: var(--text-muted); cursor: text; }
 .pdfr-into b { font-weight: inherit; color: var(--text-normal); }
@@ -299,6 +299,9 @@ body { --pdfr-own-paper: var(--background-primary); --pdfr-own-ink: var(--text-n
 .is-mobile .pdfr .pdfr-pen button.pdfr-act { width: 44px; height: 44px; }
 .is-mobile .pdfr .pdfr-pen :is(button.pdfr-quoted, button.pdfr-from) { height: 40px; }
 .is-mobile .pdfr .pdfr-pen kbd { display: none; }
+/* A highlight that is there can also be shown and removed. On a phone its tags then have a line of their own: beside all the rest they were cut off after one letter. */
+.is-phone .pdfr-pen:not(.is-open) .pdfr-row:has(.pdfr-act + .pdfr-act) { flex-wrap: wrap; height: auto; padding-block: 2px; }
+.is-phone .pdfr .pdfr-pen:not(.is-open) .pdfr-row:has(.pdfr-act + .pdfr-act) button.pdfr-concept { order: 1; flex: 1 0 100%; max-width: 100%; margin: 0; text-align: start; }
 
 /* Links printed in the PDF: nothing to see until the pointer is on one. */
 .pdfr-link { position: absolute; z-index: 1; border-radius: 3px; cursor: pointer; }
@@ -444,6 +447,8 @@ body .pdfr-note :is(.is-live-preview, .markdown-preview-view) :where(.pdfr-entry
 .pdfr-passages .pdfr-side button:focus-visible { outline: 1.5px solid var(--background-modifier-border-focus); outline-offset: 3px; }
 .pdfr-quote { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }
 .is-open .pdfr-quote { display: block; }
+/* A line of verse, and of a comment, is a line here too. */
+.pdfr-quote > div { white-space: pre-line; }
 .pdfr-quote > div + div { margin-top: 1.55em; }
 .pdfr-quote .pdfr-none { color: var(--text-muted); }
 .pdfr-quote .is-quoted { padding-inline-start: 14px; font-style: italic; }

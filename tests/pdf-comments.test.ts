@@ -1,11 +1,13 @@
 // Literature Reader: your comments copied into another note, and the passage a page number stands for.
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { findCallouts } from '../src/core/pdf-callout.ts';
 import { adapter, doc, notices, type El } from './adapter.ts';
 import { COLORS, reset, rest } from './literature-reader.ts';
 import { HIS_KINDS, vault } from './pdf-vault.ts';
 
-const Reader = adapter<any>('src/literature-reader/main.ts').default;
+const Reader = adapter<any>('src/literature-reader/main.ts').default, { quoteInto } = adapter<any>('src/literature-reader/foot.ts');
 beforeEach(async () => { await reset(); notices.length = 0; doc.body.empty(); });
 
 const A = '[[y.pdf#page=3&selection=1,0,1,9|p 3]]', B = '[[y.pdf#page=4&selection=2,0,2,9|p 4]]', BARE = '[[y.pdf#page=9&selection=5,0,5,9|p 9]]';
@@ -45,6 +47,17 @@ test('the highlight above a comment: with its tags, once, and the one in # Highl
   assert.match(s.t(), /## One\n\n> \[!hl\|idea\] `p 3` \[\[[^\]]+\]\] \[\[y\.pdf[^\n]*\n> The verse\.\n>\n> And more\.\n\nFirst thought/); assert.ok(s.t().endsWith(LIT.slice(LIT.indexOf('# Highlights'))));
   s.v.editor.at = s.t().indexOf('First'); await s.p.comments.quoteHere(s.v); assert.match(notices[0], /already/); assert.equal(s.t().split('The verse.').length, 3);
   const all = await s.p.marks.found(s.app.file('f/y.pdf'), s.app.file('lit/@y.md')); assert.deepEqual([...all].map((m: any) => [m.found.label, m.found.concepts.length]), [['p 3', 1], ['p 4', 0]]);
+});
+test('your own marks in a highlight are copied as they stand, and the copy is the same passage', async () => {
+  const body = '> The **main** point of ==it== is \\_x  \n> and a_b [[c]].\n>\n> > \\*quoted\\*', lit = LIT.replace('> Four.', `${body} #spaced`), s = start(); s.v.editor.text = lit; await s.v.save?.();
+  s.app.files?.set?.('lit/@y.md', lit); s.v.editor.at = lit.indexOf('Second'); await s.p.comments.quoteHere(s.v); assert.deepEqual(notices, []);
+  assert.ok(s.t().includes(`color=idea|↗]]\n${body}\n\nSecond thought.`), s.t()); const [a, b] = findCallouts(s.t(), () => true).filter((f) => f.label === 'p 4'); assert.equal(`${a.quote} #spaced`, b.quote); assert.equal(a.quote, 'The **main** point of ==it== is _x\nand a_b [[c]].\n\n*quoted*');
+});
+test('verse is shown line by line, and so is a comment of several lines; one line stays one', () => {
+  const css = readFileSync('styles.css', 'utf8'), rule = (s: string): string => css.split('\n').find((l) => l.startsWith(`${s} {`)) ?? '';
+  for (const s of ['.pdfr-quote > div', '.pdfr-mine span', '.pdfr-his span']) assert.match(rule(s), /white-space: pre-line/, s);
+  const at = doc.body.createDiv(), f = findCallouts(hl(3, '1,0,1,9', 'The lamp is low,  \n> and dark the stair.\n>\n> After   it he slept.'), () => true)[0]; quoteInto({} as any, at as any, f, {} as any);
+  assert.deepEqual(at.children.map((c: El) => c.textContent), ['The lamp is low,\nand dark the stair.', 'After   it he slept.']);
 });
 test('no page number, or one without a highlight: you are told', async () => {
   const s = start(); s.v.editor.at = LIT.indexOf('No highlight'); await s.p.comments.quoteHere(s.v); s.v.editor.at = LIT.indexOf('## Two'); await s.p.comments.quoteHere(s.v); assert.match(notices[0], /no highlight at p 9/); assert.match(notices[1], /no page number/); assert.equal(s.t(), LIT);

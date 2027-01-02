@@ -1,4 +1,4 @@
-// Notes from your templates (reading workflow, Task 5): the rules. The five templates are your, word for word.
+// Notes from your templates (reading workflow, Task 5): the rules. The five templates are yours, word for word.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DEFAULT_KINDS as NEUTRAL, addKind, bare, chapterProps, fileName, fill, known, originOf, renameKind, sameName, type Kind, type Origin } from '../src/core/note-make.ts';
@@ -11,7 +11,7 @@ const IDEA = "---\ntitle: \nauthor(s):\nyear:\nsource: \ntype:\n  - \"[[ideas]]\
 const TAG = "---\ntitle:\ntype:\n  - \"[[tags]]\"\ntags:\nrelated:\ncreated: <% tp.date.now('YYYY-MM-DD') %>\nstatus:\n  - stub\naliases:\n---\n\n\n\n";
 
 const DAY = '2026-12-26';
-/** Your, from before the defaults became neutral. */
+/** Yours, from before the defaults became neutral. */
 const DEFAULT_KINDS = HIS_KINDS;
 const kind = (id: string): Kind => DEFAULT_KINDS.find((k) => k.id === id)!;
 const VASUDEVA: Origin = { link: '[[@vasudeva2004yoga]]', authors: ['[[Somadeva Vasudeva]]'], year: 2004 };
@@ -22,12 +22,12 @@ const top = (note: string) => note.slice(0, note.indexOf('\n---', 3) + 4);
 
 test('your six kinds, in the order of the row, with their folders and templates', () => {
   assert.deepEqual(DEFAULT_KINDS.map((k) => [k.name, k.folder, k.template, k.type]), [
-    ['Tag', '01 library/tags', 'useful/templates/note-tag.md', '[[tags]]'],
-    ['Idea', '03 ideas', 'useful/templates/note-idea.md', '[[ideas]]'],
-    ['Concept', '01 library', 'useful/templates/note-concept.md', '[[concepts]]'],
-    ['Book', '01 library/books', 'useful/templates/note-book-to-read.md', '[[books]]'],
-    ['Entity', '01 library/entities', 'useful/templates/note-entity.md', '[[entities]]'],
-    ['Chapter', '01 library', 'useful/templates/note-chapter.md', '[[chapters]]'],
+    ['Tag', 'archive/tags', 'forms/new-tag.md', '[[tags]]'],
+    ['Idea', 'drafts', 'forms/new-idea.md', '[[ideas]]'],
+    ['Concept', 'archive', 'forms/new-concept.md', '[[concepts]]'],
+    ['Book', 'archive/books', 'forms/new-book.md', '[[books]]'],
+    ['Entity', 'archive/entities', 'forms/new-entity.md', '[[entities]]'],
+    ['Chapter', 'archive', 'forms/new-chapter.md', '[[chapters]]'],
   ]);
   assert.deepEqual(DEFAULT_KINDS.map((k) => k.ask), [['tags'], ['tags'], ['tags'], ['author(s)', 'tags'], ['kind', 'role', 'tradition'], ['tags']]);
 });
@@ -191,7 +191,7 @@ test('only signs, or a very long title, still give a file that can be made', () 
 
 test('author and year of a literature note, however it holds them', () => {
   const link = '[[@a]]';
-  assert.deepEqual(originOf(link, { 'author(s)': ['[[A]]', '[[01 library/entities/B|B]]'], year: 1983, published: 1990, author: [{ family: 'C' }] }), { link, authors: ['[[A]]', '[[01 library/entities/B|B]]'], year: 1983 });
+  assert.deepEqual(originOf(link, { 'author(s)': ['[[A]]', '[[archive/entities/B|B]]'], year: 1983, published: 1990, author: [{ family: 'C' }] }), { link, authors: ['[[A]]', '[[archive/entities/B|B]]'], year: 1983 });
   assert.deepEqual(originOf(link, { 'author(s)': null, author: [{ family: 'Vasudeva', given: 'Somadeva' }, { literal: 'A group: one' }], issued: { 'date-parts': [[2004]] } }), { link, authors: ['[[Somadeva Vasudeva]]', '[[A group one]]'], year: 2004 });
   assert.deepEqual(originOf(link, { 'author(s)': '[[A]]', year: '', published: '1987-02-01' }), { link, authors: ['[[A]]'], year: '1987' });
   assert.deepEqual(originOf(link, { published: 'ca. 1000' }), { link, authors: [], year: 'ca. 1000' });
@@ -199,8 +199,8 @@ test('author and year of a literature note, however it holds them', () => {
 });
 
 test('a kind you add: a key of its own, nine at most, no name twice, nothing said of its type', () => {
-  const a = addKind(DEFAULT_KINDS, { name: ' Source  Passage ', folder: '/01 library/passages/', template: 'useful/templates/note-passage.md' })!;
-  assert.deepEqual(a[6], { id: 'source-passage', name: 'Source Passage', folder: '01 library/passages', template: 'useful/templates/note-passage.md', type: '', ask: ['tags'] });
+  const a = addKind(DEFAULT_KINDS, { name: ' Source  Passage ', folder: '/archive/passages/', template: 'forms/new-passage.md' })!;
+  assert.deepEqual(a[6], { id: 'source-passage', name: 'Source Passage', folder: 'archive/passages', template: 'forms/new-passage.md', type: '', ask: ['tags'] });
   assert.equal(DEFAULT_KINDS.length, 6);
   for (const name of ['', ' ', 'tag', 'IDEA']) assert.equal(addKind(DEFAULT_KINDS, { name, folder: '', template: '' }), null, name);
   assert.ok(!('type' in known(a[6], 'x', DAY, null)));

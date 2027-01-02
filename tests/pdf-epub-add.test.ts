@@ -1,13 +1,17 @@
 // Literature Reader: adding a book. Its note is called by its title and cited by its key; an EPUB says itself what it is. All books here are made up.
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { quoteOf } from '../src/core/epub-text.ts';
+import { removeCallout } from '../src/core/pdf-callout.ts';
 import { isbn13 } from '../src/core/pdf-identify.ts';
+import { locate } from '../src/core/pdf-match.ts';
+import { removeWords } from '../src/core/pdf-words.ts';
 import { adapter, notices, obsidian } from './adapter.ts';
-import { epub, files, jpg, zip, type Made } from './epub.ts';
+import { epub, files, jpg, page, zip, type Made } from './epub.ts';
 import { COLORS, reset, rest } from './literature-reader.ts';
 import { vault } from './pdf-vault.ts';
 
-const Reader = (adapter<any>('src/literature-reader/main.ts')).default, { Book } = adapter<any>('src/literature-reader/epub-engine.ts');
+const Reader = (adapter<any>('src/literature-reader/main.ts')).default, { Book } = adapter<any>('src/literature-reader/epub-engine.ts'), { stepOf } = adapter<any>('src/literature-reader/write.ts');
 const ISBN = '9780306406157', sent: string[] = [];
 let known: Record<string, any> = {}, offline = false;
 beforeEach(async () => {
@@ -100,4 +104,15 @@ test('a note whose cover is an empty file gets the one of the book; the empty fi
   const bad = 'files/books/The Lamp Keeper A Study of Light.webp', s = start({ [NOTE]: `---\ntitle: The Lamp Keeper\nauthor(s): [ [[Ada Winter]], [[X Y]] ]\ncover: ${bad}\n---\n`, [bad]: '' });
   Object.assign(s.app.all.get(bad), { bytes: new ArrayBuffer(0) }); s.app.file(bad).stat.size = 0;
   await s.add(file({ isbn: ISBN })); assert.match(s.app.text(NOTE), /\ncover: "?files\/books\/The Lamp Keeper A Study of Light\.jpg"?\n/); assert.ok(s.paths().includes(bad));
+});
+test('verse in a book: marked, another colour, removed and back; and a comment that ends in code hides no highlight', async () => {
+  const s = start(), verse = '<h1>Songs</h1><p>The lamp is low,<br/>and dark the stair,<br/>- and none will know.</p><p>After it he slept.</p>';
+  await s.add(file({ files: { 'one.xhtml': page(verse) }, nav: '<li><a href="text/one.xhtml">Songs</a></li>' }));
+  const pdf = s.app.file(s.paths().find((p: string) => p.endsWith('.epub'))!), note = s.p.pairs.noteOf(pdf), w = s.p.writer, before = await w.text(note), items = await (await Book.open(await s.app.vault.readBinary(pdf))).items(1), i = items.findIndex((t: any) => t.str.startsWith('The lamp'));
+  const range = { from: { item: i, offset: 0 }, to: { item: i, offset: items[i].str.length } }, link = { path: pdf.path, page: 1, range, color: 'idea' }, quote = quoteOf(items, range.from, range.to); assert.equal(quote.split('\n').length, 3);
+  const { found, text } = await w.store(note, pdf, { color: 'idea', label: 'ch 1', concepts: [], links: [link], quote }); assert.equal(found.quote, quote); assert.deepEqual(locate(found.quote, 1, range, () => items), { page: 1, range });
+  const stored = await w.text(note); let step: any; await w.change(note, pdf, found, (t: string, f: any) => { const c = [removeCallout(t, f)]; step = stepOf(t, f, c, true); return c; });
+  assert.doesNotMatch(await w.text(note), /stair|none will/); assert.ok(await w.putBack(note, pdf, step)); assert.equal(await w.text(note), stored); assert.ok(stored.includes(text) && !before.includes('stair'));
+  const said = w.said(note, pdf, link, 'ch 1', 'Like this:\n```js\nlet x = 1\n```'); await w.comment(note, pdf, { chapter: 'Songs', later: [] }, said);
+  assert.equal((await s.p.marks.found(pdf, note)).length, 1); assert.equal((await s.p.marks.words(pdf))[0]?.text.includes('let x = 1'), true); assert.ok(await w.insert(note, (t: string) => removeWords(t, said)));
 });
