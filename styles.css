@@ -192,6 +192,14 @@ body { --pdfr-own-paper: var(--background-primary); --pdfr-own-ink: var(--text-n
 /* Selecting, and the pen. */
 .pdfr-sel { position: absolute; background: var(--text-selection); pointer-events: none; mix-blend-mode: multiply; }
 :is(.theme-dark .pdfr:not(.pdfr-light, .pdfr-original), .pdfr-night:not(.pdfr-original)) .pdfr-sel { mix-blend-mode: screen; }
+/* Marking by touch: a handle at each end, as iOS and Android have them. What a finger can hit is far larger than what is seen, and lies outside the words. */
+.pdfr-grip { position: absolute; z-index: 3; width: 2px; margin-inline-start: -1px; border-radius: 1px; background: var(--text-accent, var(--interactive-accent)); touch-action: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.pdfr-grip::before { content: ''; position: absolute; left: -5px; width: 12px; height: 12px; border-radius: 50%; background: inherit; }
+.pdfr-grip::after { content: ''; position: absolute; }
+.pdfr-grip.is-first::before { top: -9px; }
+.pdfr-grip.is-last::before { bottom: -9px; }
+.pdfr-grip.is-first::after { inset: -26px -8px -4px -32px; }
+.pdfr-grip.is-last::after { inset: -4px -32px -26px -8px; }
 .pdfr-box { border-radius: 6px; box-shadow: 0 0 0 1.5px var(--background-modifier-border-hover); }
 /* One measure: 8px from the card to anything that lights up, 10px more to its text. So every line of text starts at the same place,
    and the corners of the buttons follow the corner of the card. */

@@ -261,9 +261,10 @@ export class TapeView extends EpubView {
     if (w) this.seek(this.recording.time(s.page, { item: w.item, offset: w.from }));
   }
 
-  // ---- by touch: a finger has no drag to mark with, since it moves the page
+  // ---- by touch: a finger moves the page, so it marks only after it has rested on a word, or with a handle
 
   private touched = false;
+  get byTouch(): boolean { return this.touched; }
   /** Of a passage taken by touch, only this sentence. */
   private narrow = false;
   /** With the keyboard up a phone has room for one of them, and the tape waits while you write. */
@@ -279,7 +280,7 @@ export class TapeView extends EpubView {
       this.touched = e.pointerType === 'touch'; was = false; over();
       if (!this.touched || !this.doc || !(e.target as HTMLElement).closest?.('.pdfr-pass') || (e.target as HTMLElement).closest('.pdfr-time')) return;
       x = e.clientX; y = e.clientY;
-      timer = win.setTimeout(() => { timer = 0; was = true; this.wordUnder(x, y); }, HOLD);
+      timer = win.setTimeout(() => { timer = 0; was = this.selecting?.hold(x, y) ?? false; if (was) this.taken = null; }, HOLD);
     }, { capture: true });
     this.registerDomEvent(el, 'pointermove', (e) => { if (timer && Math.hypot(e.clientX - x, e.clientY - y) > 8) over(); }, { capture: true });
     for (const t of ['pointerup', 'pointercancel'] as const) this.registerDomEvent(el, t, over, { capture: true });
@@ -292,19 +293,14 @@ export class TapeView extends EpubView {
     const s = this.pageAt(y) as SectionEl | null, r = s?.sheet.getBoundingClientRect(), w = s && r ? s.words()[s.near((x - r.left) / r.width, (y - r.top) / r.height)] : undefined;
     return s && w ? { s, w } : null;
   }
-  /** Held: the word, to look it up or keep it. */
-  private wordUnder(x: number, y: number): void {
-    const at = this.held() ? null : this.wordAt(x, y);
-    if (!at) return;
-    this.choose([{ page: at.s.page, range: { from: { item: at.w.item, offset: at.w.from }, to: { item: at.w.item, offset: at.w.to } } }], true);
-  }
-  /** A tap takes the passage; one on another takes all between; one more inside leaves the sentence, and then nothing. */
+  /** A tap takes the passage; one on another takes all between; one more inside leaves the sentence, and then nothing. Where you have chosen the words yourself, a tap beside the handles lets them go. */
   private tapped(e: MouseEvent): void {
     const on = e.target as HTMLElement, pass = on.closest<HTMLElement>('.pdfr-pass');
     if (on.closest('.pdfr-pen, button, .pdfr-field, .pdfr-look') || this.held()) return;
     if (!pass) { if (on.closest('.pdfr-scroll')) { this.taken = null; this.unpick(); } return; }
     const mark = on.closest<HTMLElement>('[data-mark]')?.dataset.mark, i = Number(pass.dataset.pass), t = this.busy() ? this.taken : null;
     if (mark && !t) { this.edit(mark); return; }
+    if (!t && this.busy() && this.selecting?.ends) { this.unpick(); return; }
     if (t && i >= t[0] && i <= t[1]) {
       const at = t[0] === t[1] && !this.narrow ? this.wordAt(e.clientX, e.clientY) : null, s = at && this.recording.sentenceAt(this.recording.time(at.s.page, { item: at.w.item, offset: at.w.from }) + 0.01, i), p = this.recording.all[i];
       if (!s) { this.taken = null; this.unpick(); return; }
@@ -411,6 +407,8 @@ export class TapeView extends EpubView {
     const to = this.recording.spot(this.recording.time(first.page, first.range.from) + 0.01);
     void super.go(to.page, to.y).then(show);
   }
+  /** The pen leaves the handles free, above and below. */
+  protected where(p: Picked): { right: number; top: number; bottom: number } | null { const at = super.where(p); return at && this.touched ? { ...at, top: at.top - 14, bottom: at.bottom + 14 } : at; }
   protected penShut(): void {
     this.forKeyboard(false);
     this.taken = null;

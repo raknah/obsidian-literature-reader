@@ -7,7 +7,7 @@ import type { Sheet as PageEl } from './page.ts';
 import type { Picked } from './pen.ts';
 import type { ReaderView } from './view.ts';
 
-interface Drag { page: PageEl; x: number; y: number; cx: number; cy: number; box: boolean; word: number; mark: string | null; link: number | null; on: boolean; last: { x: number; y: number } }
+interface Drag { page: PageEl; x: number; y: number; cx: number; cy: number; box: boolean; word: number; mark: string | null; link: number | null; on: boolean; last: { x: number; y: number }; /** A finger, and how far it lies from the words it means: on a handle it is beside them. */ finger?: { dx: number; dy: number } }
 
 interface End { page: number; w: number }
 
@@ -20,14 +20,20 @@ export class Selecting {
   private timer = 0;
   /** First and last word of what is selected, or the word you clicked: Shift and a click carry on from there. */
   ends: [End, End] | null = null;
+  /** By touch: a handle at each end of the selection. They stay while a finger moves one: a touch whose element is gone scrolls the page. */
+  private grips: HTMLElement[] = [];
+  private moved = false;
 
   constructor(v: ReaderView) {
     this.v = v;
     const s = v.scroll;
     s.addEventListener('pointerdown', (e) => this.down(e));
-    s.addEventListener('pointermove', (e) => { if (this.drag) { this.drag.last = { x: e.clientX, y: e.clientY }; this.move(); this.edge(); } });
+    s.addEventListener('pointermove', (e) => { const d = this.drag; if (d) { d.last = { x: e.clientX + (d.finger?.dx ?? 0), y: e.clientY + (d.finger?.dy ?? 0) }; this.move(); this.edge(); } });
     s.addEventListener('pointerup', () => this.up());
-    s.addEventListener('pointercancel', () => { this.drag = null; this.clear(); });
+    // A finger that begins to scroll is one too: what is selected stays.
+    s.addEventListener('pointercancel', () => { if (!this.drag) return; this.drag = null; this.clear(); });
+    // While a finger selects, the page stands still. Only for a view that is marked by touch: the browser waits for this listener.
+    if (v.byTouch !== undefined) s.addEventListener('touchmove', (e) => { if (this.drag?.finger && e.cancelable) e.preventDefault(); }, { passive: false });
     s.addEventListener('dblclick', (e) => this.word(e));
     s.addEventListener('click', (e) => { if (e.detail === 3) this.sentence(e); });
   }
@@ -40,7 +46,7 @@ export class Selecting {
 
   private down(e: PointerEvent): void {
     // While you have typed something a click on the page is a slip, not a wish to lose it.
-    // By touch the page is scrolled; marking there is not made yet.
+    // By touch the page is scrolled; what selects there begins with `hold` or a handle.
     if (e.button || e.pointerType === 'touch' || this.v.held()) return;
     const ends = this.ends;
     this.v.unpick();
@@ -51,6 +57,54 @@ export class Selecting {
     const [x, y] = this.on(page, e.clientX, e.clientY), mark = (e.target as HTMLElement | null)?.closest?.<HTMLElement>('[data-mark]')?.dataset.mark ?? null;
     this.drag = { page, x, y, cx: e.clientX, cy: e.clientY, box: !page.book && (e.altKey || page.wordless), word: e.altKey && !page.book ? -1 : this.near(page, x, y), mark, link: link === undefined ? null : Number(link), on: false, last: { x: e.clientX, y: e.clientY } };
     this.v.scroll.setPointerCapture?.(e.pointerId);
+  }
+
+  /** A finger rests on a word: that word, and on from there as far as the finger goes. The pen opens when it is lifted. */
+  hold(x: number, y: number): boolean {
+    const page = this.v.held() ? null : this.v.pageAt(y), w = page ? this.near(page, ...this.on(page, x, y)) : -1;
+    if (!page || w < 0) return false;
+    this.v.unpick();
+    this.pull(page, w, { x, y }, { dx: 0, dy: 0 });
+    return true;
+  }
+  /** A finger takes one of the two handles: the other end stays where it is. */
+  private grip(e: PointerEvent, first: boolean): void {
+    const ends = this.ends ?? this.endsOf(), p = ends && this.v.shown(ends[first ? 1 : 0].page), q = ends && this.v.shown(ends[first ? 0 : 1].page);
+    if (e.button || !ends || !p || !q || this.v.held()) return;
+    const mine = q.words()[ends[first ? 0 : 1].w], stays = ends[first ? 1 : 0].w, rows = q.rows({ from: { item: mine.item, offset: mine.from }, to: { item: mine.item, offset: mine.to } }), row = first ? rows[0] : rows.at(-1);
+    if (!row) return;
+    e.preventDefault(); e.stopPropagation();
+    const r = q.sheet.getBoundingClientRect(), x = r.left + (first ? row.x0 + 0.001 : row.x1 - 0.001) * r.width, y = r.top + (row.y0 + row.y1) / 2 * r.height;
+    this.moved = true; this.v.unpick(); this.moved = false;
+    this.pull(p, stays, { x, y }, { dx: x - e.clientX, dy: y - e.clientY });
+    this.v.scroll.setPointerCapture?.(e.pointerId);
+  }
+  private pull(page: PageEl, word: number, last: { x: number; y: number }, finger: { dx: number; dy: number }): void {
+    this.drag = { page, x: 0, y: 0, cx: 0, cy: 0, box: false, word, mark: null, link: null, on: true, last, finger };
+    this.move();
+  }
+  /** First and last word of what was chosen for you. */
+  private endsOf(): [End, End] | null {
+    const all = this.now?.kind === 'text' ? this.now.parts : [], a = all[0], b = all.at(-1);
+    if (!a?.range || !b?.range) return null;
+    const i = this.v.shown(a.page)?.words().findIndex((w) => w.item === a.range.from.item && w.to > a.range.from.offset) ?? -1, j = this.v.shown(b.page)?.words().findLastIndex((w) => w.item === b.range.to.item && w.from < b.range.to.offset) ?? -1;
+    return i < 0 || j < 0 ? null : [{ page: a.page, w: i }, { page: b.page, w: j }];
+  }
+  /** The handles where the selection begins and ends now. */
+  private handles(): void {
+    if (this.moved) return;
+    const all = this.v.byTouch && this.now?.kind === 'text' ? this.now.parts : [], a = all[0], b = all.at(-1), p = a && this.v.shown(a.page), q = b && this.v.shown(b.page), from = p?.rows(a.range)[0], to = q?.rows(b!.range).at(-1);
+    if (!p || !q || !from || !to) { for (const g of this.grips) g.remove(); this.grips = []; return; }
+    if (!this.grips.length) this.grips = ['is-first', 'is-last'].map((cls, i) => {
+      const g = this.v.scroll.createDiv({ cls: `pdfr-grip ${cls}` });
+      g.addEventListener('pointerdown', (e) => this.grip(e, !i));
+      // The tap of a finger that only touched it means nothing to the passage below.
+      g.addEventListener('click', (e) => e.stopPropagation());
+      g.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
+      return g;
+    });
+    const o = this.v.scroll.getBoundingClientRect(), put = (g: HTMLElement, s: PageEl, x: number, y0: number, y1: number): void => { const r = s.sheet.getBoundingClientRect(); g.setCssStyles({ left: `${r.left - o.left + this.v.scroll.scrollLeft + x * r.width}px`, top: `${r.top - o.top + this.v.scroll.scrollTop + y0 * r.height}px`, height: `${(y1 - y0) * r.height}px` }); };
+    put(this.grips[0], p, from.x0, from.y0, from.y1); put(this.grips[1], q, to.x1, to.y0, to.y1);
   }
 
   /** Shift: from the end that is farther away to the pointer. */
@@ -86,7 +140,9 @@ export class Selecting {
       if (!d?.on) return;
       const r = this.v.scroll.getBoundingClientRect(), by = d.last.y < r.top + 28 ? d.last.y - r.top - 28 : d.last.y > r.bottom - 28 ? d.last.y - r.bottom + 28 : 0;
       if (!by || !r.height) return;
-      this.v.scroll.scrollTop += Math.max(-14, Math.min(14, by * 0.4));
+      // A finger cannot be as near to an edge as a mouse, and sees less of where it goes.
+      const most = d.finger ? 5 : 14;
+      this.v.scroll.scrollTop += Math.max(-most, Math.min(most, by * 0.4));
       this.move();
       this.timer = window.requestAnimationFrame(step);
     };
@@ -113,6 +169,7 @@ export class Selecting {
       const p = this.v.shown(page);
       if (p) for (const s of shape(p.lines(range), p.flat)) this.v.put(p.sheet.createDiv({ cls: 'pdfr-sel' }), s.box).style.borderRadius = corners(s.round);
     }
+    this.handles();
   }
   private erase(): void { for (const e of Array.from(this.v.scroll.querySelectorAll('.pdfr-sel'))) e.remove(); }
 
@@ -172,7 +229,7 @@ export class Selecting {
   /** Chosen for you: a passage that was just said. */
   take(p: Picked): void { this.now = p; this.ends = null; this.draw(); this.v.picked(p); }
 
-  clear(): void { this.now = null; this.ends = null; this.erase(); }
+  clear(): void { this.now = null; this.ends = null; this.erase(); this.handles(); }
 }
 
 export const corners = (r: [boolean, boolean, boolean, boolean]): string => r.map((v) => (v ? '4px' : '0')).join(' ');

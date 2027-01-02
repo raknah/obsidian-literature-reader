@@ -1,6 +1,6 @@
 {
   "name": "obsidian-literature-reader",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "private": true,
   "description": "Papers, books and recordings beside your notes: read PDFs and EPUBs, play lectures with their transcript, mark them in colour, and keep every reference in the note itself.",
   "license": "MIT",

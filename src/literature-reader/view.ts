@@ -138,6 +138,8 @@ export class ReaderView extends FileView {
   protected search: Search | null = null;
   private field: HTMLElement | null = null;
   protected selecting: Selecting | null = null;
+  /** Whether a finger selects here now; undefined where nothing is marked by touch. */
+  get byTouch(): boolean | undefined { return undefined; }
   private pen: Pen | null = null;
   private pick: Picked | null = null;
   /** The passage the pen belongs to. */
